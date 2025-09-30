@@ -63,9 +63,11 @@ def ensure_oauth() -> Credentials:
 def create_test_spreadsheet(creds: Credentials):
     service = build("sheets", "v4", credentials=creds)
     body = {"properties": {"title": "WB Tools — OAuth Test"}}
-    resp = service.spreadsheets().create(
-        body=body, fields="spreadsheetId,spreadsheetUrl"
-    ).execute()
+    resp = (
+        service.spreadsheets()
+        .create(body=body, fields="spreadsheetId,spreadsheetUrl")
+        .execute()
+    )
 
     sid = resp["spreadsheetId"]
     url = resp.get("spreadsheetUrl")
@@ -81,7 +83,9 @@ def main():
         print(f"[info] looking for client_secret at: {CLIENT_SECRET}")
         creds = ensure_oauth()
         create_test_spreadsheet(creds)
-        print("[done] OAuth flow + Sheets create works. You can now use token.json in your bot.")
+        print(
+            "[done] OAuth flow + Sheets create works. You can now use token.json in your bot."
+        )
     except HttpError as e:
         try:
             data = json.loads(e.content.decode("utf-8"))
@@ -91,11 +95,17 @@ def main():
         print(json.dumps(data, indent=2, ensure_ascii=False))
         print("\n[hints]")
         print("  • Если 403 PERMISSION_DENIED:")
-        print("    - Проверь, что OAuth client создан в том же проекте, где включены Sheets/Drive API.")
-        print("    - В консоли GCP: APIs & Services → Enabled APIs — там должны быть оба API.")
+        print(
+            "    - Проверь, что OAuth client создан в том же проекте, где включены Sheets/Drive API."
+        )
+        print(
+            "    - В консоли GCP: APIs & Services → Enabled APIs — там должны быть оба API."
+        )
         print("    - Если тип приложения External — добавь свой Gmail в Test users.")
         print("    - Пройди авторизацию тем аккаунтом, в чей Drive ты хочешь писать.")
-        print("  • Если окно авторизации не открывается — проверь брандмауэр/браузер по умолчанию.")
+        print(
+            "  • Если окно авторизации не открывается — проверь брандмауэр/браузер по умолчанию."
+        )
         sys.exit(2)
     except Exception as e:
         print("[error]", repr(e))

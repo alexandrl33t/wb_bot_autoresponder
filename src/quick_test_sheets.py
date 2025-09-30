@@ -7,12 +7,13 @@ import json
 import sys
 from pathlib import Path
 
-TOKEN_PATH = Path(r"C:\Users\Roman\Documents\WB\wb-autoresponder-bot\token.json")
+TOKEN_PATH = Path("token.json")
 
 SCOPES = [
     "https://www.googleapis.com/auth/spreadsheets",
     "https://www.googleapis.com/auth/drive.file",  # чтобы шарить/владеть созданным файлом
 ]
+
 
 def load_creds():
     if not TOKEN_PATH.exists():
@@ -25,6 +26,7 @@ def load_creds():
     if creds and creds.expired and creds.refresh_token:
         creds.refresh(Request())
     return creds
+
 
 def main():
     # Для информации — покажем что за файл
@@ -41,9 +43,11 @@ def main():
     body = {"properties": {"title": "OAuth create test"}}
 
     try:
-        resp = service.spreadsheets().create(
-            body=body, fields="spreadsheetId,spreadsheetUrl"
-        ).execute()
+        resp = (
+            service.spreadsheets()
+            .create(body=body, fields="spreadsheetId,spreadsheetUrl")
+            .execute()
+        )
         spreadsheet_id = resp["spreadsheetId"]
         spreadsheet_url = resp.get("spreadsheetUrl")
         print("[ok] Created spreadsheet:")
@@ -54,11 +58,24 @@ def main():
         content = getattr(e, "content", b"") or b""
         print(content.decode("utf-8", errors="ignore"))
         if e.status_code == 403:
-            print("\n[hint] Если это снова 403 PERMISSION_DENIED при OAuth:", file=sys.stderr)
-            print("  • Проверь, что включены Sheets API и Drive API в ЭТОМ проекте.", file=sys.stderr)
-            print("  • Токен получен для того же OAuth-клиента (client_id/secret) проекта.", file=sys.stderr)
-            print("  • Тестовый пользователь добавлен на вкладке Test Users у OAuth consent screen.", file=sys.stderr)
+            print(
+                "\n[hint] Если это снова 403 PERMISSION_DENIED при OAuth:",
+                file=sys.stderr,
+            )
+            print(
+                "  • Проверь, что включены Sheets API и Drive API в ЭТОМ проекте.",
+                file=sys.stderr,
+            )
+            print(
+                "  • Токен получен для того же OAuth-клиента (client_id/secret) проекта.",
+                file=sys.stderr,
+            )
+            print(
+                "  • Тестовый пользователь добавлен на вкладке Test Users у OAuth consent screen.",
+                file=sys.stderr,
+            )
         sys.exit(2)
+
 
 if __name__ == "__main__":
     main()

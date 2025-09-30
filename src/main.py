@@ -6,7 +6,7 @@ from telegram.ext import (
     MessageHandler,
     ConversationHandler,
     filters,
-    ContextTypes,
+    ContextTypes, PreCheckoutQueryHandler,
 )
 
 from src.config import (
@@ -15,6 +15,8 @@ from src.config import (
     ADMIN_SPREADSHEET_KEY,
     ADMIN_DATA_SHEET_NAME,
 )
+from src.handlers.yookassa_handlers import handle_sub_1m, handle_sub_12m, handle_sub_3m, \
+    precheckout_callback, process_successful_payment
 from src.services.google_sheets import GoogleSheetsClient
 from src.services.subscriptions import SubscriptionManager
 from src.utils import safe_strip
@@ -29,12 +31,33 @@ logger = logging.getLogger(__name__)
 ASK_FULL_NAME, ASK_WB_TOKEN = range(2)
 
 # Кнопки
-ADD_CABINET_KEY = "Добавить кабинет"
-CANCEL_KEY = "Отмена"
+BUY_KEY = "🔥 Оплатить подписку"
+ABOUT_KEY = "💡 О магазине"
+ADD_CABINET_KEY = "📂 Добавить кабинет"
+MY_CABINETS = "📋 Мои кабинеты"
+CANCEL_KEY = "❌ Отмена"
+BACK_KEY = "⬅️ Назад"
+CLOSE_KEY = "🚪 Закрыть"
+
+# Оплата
+SUB_1M = "💳 1 месяц — 3000 ₽"
+SUB_3M = "💳 3 месяца — 7500 ₽"
+SUB_12M = "💳 12 месяцев — 30000 ₽"
 
 # Клавиатуры
-KB_START = ReplyKeyboardMarkup([[ADD_CABINET_KEY]], resize_keyboard=True)
 KB_CANCEL = ReplyKeyboardMarkup([[CANCEL_KEY]], resize_keyboard=True)
+
+KB_MAIN = ReplyKeyboardMarkup(
+    [[ADD_CABINET_KEY, MY_CABINETS],
+     [BUY_KEY, ABOUT_KEY],
+     [CLOSE_KEY]],
+    resize_keyboard=True
+)
+
+KB_BUY = ReplyKeyboardMarkup(
+    [[SUB_1M], [SUB_3M], [SUB_12M], [BACK_KEY]],
+    resize_keyboard=True
+)
 
 # --------- сервисы ---------
 def get_sheets_client() -> GoogleSheetsClient:
@@ -59,13 +82,48 @@ async def debug_echo(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception:
         logger.exception("DEBUG_ECHO crashed")
 
+# --------- обработчики ---------
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Просто показываем меню с кнопкой «Добавить кабинет»."""
+    """Приветственное сообщение и главное меню."""
+    welcome_text = (
+        "👋 Добро пожаловать в *WB Autoresponder Bot*!\n\n"
+        "Этот бот создан для автоматических ответов на комментарии "
+        "к вашим товарам на Wildberries.\n\n"
+        "📌 Подписки:\n"
+        "• 1 месяц — 3000 ₽\n"
+        "• 3 месяца — 7500 ₽\n"
+        "• 12 месяцев — 30000 ₽\n\n"
+        "Выберите нужное действие ниже 👇"
+    )
     await update.message.reply_text(
-        "Нажмите «Добавить кабинет», чтобы начать.",
-        reply_markup=KB_START,
+        welcome_text,
+        reply_markup=KB_MAIN,
+        parse_mode="Markdown"
     )
     return ConversationHandler.END
+
+
+async def handle_buy(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Показываем варианты подписки."""
+    text = "Выберите один из предложенных вариантов подписки ⬇️"
+    await update.message.reply_text(
+        text,
+        reply_markup=KB_BUY
+    )
+
+async def handle_back(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Возврат в главное меню."""
+    await update.message.reply_text(
+        "Возврат в главное меню ⬇️",
+        reply_markup=KB_MAIN
+    )
+
+async def handle_close(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Закрыть клавиатуру."""
+    await update.message.reply_text(
+        "Клавиатура закрыта. Чтобы снова открыть меню — введите /start",
+        reply_markup=ReplyKeyboardRemove()
+    )
 
 async def entry_add_cabinet(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Вход в мастер создания кабинета: спрашиваем ФИО и убираем кнопку «Добавить кабинет»."""
@@ -79,7 +137,7 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Отменяем мастер и возвращаем начальную клавиатуру."""
     await update.message.reply_text(
         "Окей, прервали настройку.",
-        reply_markup=KB_START,
+        reply_markup=KB_MAIN,
     )
     context.user_data.clear()
     return ConversationHandler.END
@@ -112,7 +170,7 @@ async def finalize_setup(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat = update.effective_chat
     sub_info = get_sub_manager().check_access(user.id)
     if not sub_info.enabled:
-        await update.message.reply_text("Подписка не активна.", reply_markup=KB_START)
+        await update.message.reply_text("Подписка не активна.", reply_markup=KB_MAIN)
         context.user_data.clear()
         return ConversationHandler.END
 
@@ -191,6 +249,18 @@ def build_application() -> Application:
     # Логируем всё остальное
     app.add_handler(MessageHandler(filters.ALL, debug_echo), group=1)
     app.add_error_handler(handle_error)
+    app.add_handler(MessageHandler(filters.Regex(f"^{BUY_KEY}$"), handle_buy))
+    app.add_handler(MessageHandler(filters.Regex(f"^{BACK_KEY}$"), handle_back))
+    app.add_handler(MessageHandler(filters.Regex(f"^{CLOSE_KEY}$"), handle_close))
+
+    #yookassa
+    app.add_handler(MessageHandler(filters.Regex(f"^{SUB_1M}$"), handle_sub_1m))
+    app.add_handler(MessageHandler(filters.Regex(f"^{SUB_3M}$"), handle_sub_3m))
+    app.add_handler(MessageHandler(filters.Regex(f"^{SUB_12M}$"), handle_sub_12m))
+
+    app.add_handler(CommandHandler("precheckout", precheckout_callback))
+    app.add_handler((PreCheckoutQueryHandler(precheckout_callback)))
+    app.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, process_successful_payment))
 
     return app
 
