@@ -1,0 +1,15 @@
+version: "3.9"
+
+services:
+  bot:
+    build: .
+    container_name: wb_bot_autoresponder
+    env_file:
+      - .env
+    networks:
+      - dbs
+    restart: always
+
+networks:
+  dbs:
+    external: true
