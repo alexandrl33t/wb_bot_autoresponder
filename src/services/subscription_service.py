@@ -1,3 +1,4 @@
+import uuid
 from typing import Optional
 from sqlalchemy.orm import Session
 from src.models.database import (
@@ -18,16 +19,19 @@ class SubscriptionService:
     def __init__(self, db: Session):
         self.db = db
 
-    def get_user_subscription(self, user_id: int) -> Optional[Subscription]:
-        """Получить активную подписку пользователя"""
-        return (
-            self.db.query(Subscription)
-            .filter(
-                Subscription.user_id == user_id,
-                Subscription.status == SubscriptionStatus.ACTIVE,
-            )
-            .first()
+    def get_user_subscription(
+        self, user_id: uuid.UUID, cabinet_id: Optional[uuid.UUID] = None
+    ) -> Optional[Subscription]:
+        q = self.db.query(Subscription).filter(
+            Subscription.user_id == user_id,
+            Subscription.status == SubscriptionStatus.ACTIVE,
         )
+        if cabinet_id:
+            sub = q.filter(Subscription.cabinet_id == cabinet_id).first()
+            if sub:
+                return sub
+        # fallback: любая активная
+        return q.first()
 
     def add_responses(
         self, user_id: int, responses_count: int, amount: int, currency: str
@@ -198,3 +202,14 @@ class SubscriptionService:
                 "valid_until": subscription.valid_until,
                 "days_left": days_left,
             }
+
+    def _has_any_free_subscription(self, user_id) -> bool:
+        return (
+            self.db.query(Subscription)
+            .filter(
+                Subscription.user_id == user_id,
+                Subscription.subscription_type == SubscriptionType.FREE,
+            )
+            .first()
+            is not None
+        )

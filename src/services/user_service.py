@@ -39,17 +39,6 @@ class UserService:
             self.db.add(user)
             self.db.flush()  # Получаем ID
 
-            # Создаем бесплатную подписку
-            subscription = Subscription(
-                user_id=user.id,
-                subscription_type=SubscriptionType.FREE,
-                status=SubscriptionStatus.ACTIVE,
-                free_responses_limit=settings.free_responses_limit,
-                used_responses=0,
-            )
-            self.db.add(subscription)
-            self.db.commit()
-
             logger.info(f"Created new user: {user.id} ({full_name})")
         else:
             # Обновляем данные если изменились
@@ -93,10 +82,21 @@ class UserService:
         subscription = self.get_user_subscription(user_id)
 
         if not subscription:
+            # Создаем бесплатную подписку
+            subscription = Subscription(
+                user_id=user_id,
+                subscription_type=SubscriptionType.FREE,
+                status=SubscriptionStatus.ACTIVE,
+                free_responses_limit=settings.free_responses_limit,
+                used_responses=0,
+            )
+            self.db.add(subscription)
+            self.db.commit()
             return {
-                "has_access": False,
-                "message": "Подписка не найдена",
-                "remaining_responses": 0,
+                "has_access": True,
+                "message": "Доступ разрешен",
+                "remaining_responses": subscription.remaining_responses,
+                "subscription_type": subscription.subscription_type,
             }
 
         if not subscription.is_active:

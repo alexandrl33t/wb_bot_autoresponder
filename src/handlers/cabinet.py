@@ -1,4 +1,8 @@
+import asyncio
+import html
+
 from telegram import Update
+from telegram.constants import ParseMode
 from telegram.ext import ContextTypes, ConversationHandler
 from src.keyboards.main import MainKeyboards
 from src.services.user_service import UserService
@@ -45,9 +49,40 @@ async def handle_legal_entity(update: Update, context: ContextTypes.DEFAULT_TYPE
     return ASK_WB_TOKEN
 
 
+def build_success_text(cabinet_info: dict) -> str:
+    legal = html.escape(str(cabinet_info.get("legal_entity", "")))
+    remaining = html.escape(str(cabinet_info.get("remaining", "")))
+    url = cabinet_info.get("spreadsheet_url") or ""
+
+    # Если есть URL — делаем кликабельную ссылку; если нет — просто выводим "нет"
+    if url:
+        url_escaped = html.escape(url, quote=True)
+        sheet_line = f'📋 Таблица: <a href="{url_escaped}">Открыть</a>'
+    else:
+        sheet_line = "📋 Таблица: нет"
+
+    return (
+        "✅ <b>Кабинет успешно создан!</b>\n\n"
+        f"🏢 Юр. лицо: {legal}\n"
+        f"📊 Остаток: {remaining}\n"
+        f"{sheet_line}\n\n"
+        "🎉 <b>Ваши ответы на отзывы запущены!</b>"
+    )
+
+
 async def handle_wb_token(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Обработка ввода WB токена"""
     wb_token = safe_strip(update.message.text)
+
+    # Удаляем сообщение пользователя с токеном
+    try:
+        await asyncio.sleep(1)  # небольшая пауза, чтобы не было race condition
+        await context.bot.delete_message(
+            chat_id=update.effective_chat.id,
+            message_id=update.message.message_id,
+        )
+    except Exception as e:
+        logger.warning(f"Не удалось удалить сообщение с токеном: {e}")
 
     if wb_token == MainKeyboards.CANCEL or not wb_token:
         return await cancel_cabinet_setup(update, context)
@@ -94,17 +129,12 @@ async def handle_wb_token(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Успешно создан
         cabinet_info = cabinet_service.get_cabinet_info(cabinet)
 
-        success_text = (
-            f"✅ *Кабинет успешно создан!*\n\n"
-            f"🏢 Юр. лицо: {cabinet_info['legal_entity']}\n"
-            f"📊 Остаток: {cabinet_info['remaining']}\n"
-            f"📋 Таблица: {cabinet_info['spreadsheet_url']}\n\n"
-            f"🎉 *Ваши ответы на отзывы запущены!*"
-        )
+        success_text = build_success_text(cabinet_info)
 
         await update.message.reply_text(
             success_text,
-            parse_mode="Markdown",
+            parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
             reply_markup=MainKeyboards.get_main_menu_keyboard(),
         )
 

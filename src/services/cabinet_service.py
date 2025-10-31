@@ -53,6 +53,32 @@ class CabinetService:
             cabinet.spreadsheet_key = key
             cabinet.spreadsheet_url = url or spreadsheet.url
 
+            subscription = (
+                self.db.query(Subscription)
+                .filter(
+                    Subscription.user_id == user_id,
+                    Subscription.status == SubscriptionStatus.ACTIVE,
+                    Subscription.cabinet_id.is_(None),
+                )
+                .order_by(Subscription.created_at.asc())
+                .first()
+            )
+
+            if subscription:
+                # Привязываем существующую активную подписку к новому кабинету
+                subscription.cabinet_id = cabinet.id
+            else:
+                # Если нет свободной активной подписки — создаём бесплатную и тут же привязываем
+                subscription = Subscription(
+                    user_id=user_id,
+                    cabinet_id=cabinet.id,
+                    subscription_type=SubscriptionType.FREE,
+                    status=SubscriptionStatus.ACTIVE,
+                    free_responses_limit=settings.free_responses_limit,
+                    used_responses=0,
+                )
+                self.db.add(subscription)
+
             self.db.commit()
 
             logger.info(f"Created cabinet: {cabinet.id} for user {user_id}")
@@ -91,9 +117,20 @@ class CabinetService:
             .filter(
                 Subscription.user_id == cabinet.user_id,
                 Subscription.status == SubscriptionStatus.ACTIVE,
+                Subscription.cabinet_id == cabinet.id,
             )
             .first()
         )
+
+        if not subscription:
+            subscription = (
+                self.db.query(Subscription)
+                .filter(
+                    Subscription.user_id == cabinet.user_id,
+                    Subscription.status == SubscriptionStatus.ACTIVE,
+                )
+                .first()
+            )
 
         if not subscription:
             return {
@@ -116,7 +153,7 @@ class CabinetService:
             "legal_entity": cabinet.legal_entity_name,
             "remaining": remaining,
             "spreadsheet_url": cabinet.spreadsheet_url,
-            "subscription_type": subscription.subscription_type.value,
+            "subscription_type": subscription.subscription_type,
         }
 
     def _validate_wb_token(self, token: str) -> bool:

@@ -3,6 +3,7 @@ from typing import Optional, Tuple, Dict, Any, List
 
 import gspread
 from gspread.exceptions import WorksheetNotFound
+from oauth2client.service_account import ServiceAccountCredentials
 
 from src.config import settings
 
@@ -27,12 +28,12 @@ class GoogleSheetsClient:
     """
 
     def __init__(self, token_path: str):
-        # token_path — путь к JSON сервисного аккаунта относительно settings.base_dir
-        self.gc: gspread.Client = gspread.service_account(
-            filename=os.path.join(settings.base_dir, token_path)
-        )
-
-    # ---------- базовые операции ----------
+        scope = [
+            "https://www.googleapis.com/auth/spreadsheets",
+            "https://www.googleapis.com/auth/drive",
+        ]
+        creds = ServiceAccountCredentials.from_json_keyfile_name(token_path, scope)
+        self.gc = gspread.authorize(creds)
 
     def open_by_key(self, spreadsheet_key: str) -> gspread.Spreadsheet:
         """Открыть таблицу по ключу (spreadsheetId)."""
@@ -55,7 +56,24 @@ class GoogleSheetsClient:
         if anyone_can_read:
             # общий доступ по ссылке (только чтение)
             sh.share(None, perm_type="anyone", role="reader")
-
+        sh.share("alexandr.maximov.official@gmail.com", perm_type="user", role="writer")
+        sh.share("gutarovrenat076@gmail.com", perm_type="user", role="writer")
+        sh.share(
+            "gutarovrenat@my-project-prices-438418.iam.gserviceaccount.com",
+            perm_type="user",
+            role="writer",
+        )
+        sh.share(
+            "acc-459@mypython-304810.iam.gserviceaccount.com",
+            perm_type="user",
+            role="writer",
+        )
+        sh.share("wbdanilagpt@gmail.com", perm_type="user", role="writer")
+        sh.share(
+            "service-account-email@project.iam.gserviceaccount.com",
+            perm_type="user",
+            role="writer",
+        )
         return sh, spreadsheet_id, spreadsheet_url
 
     def _worksheet_exists(self, sh: gspread.Spreadsheet, title: str) -> bool:
