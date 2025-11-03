@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    name: build
+    name: build_bot
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -30,7 +30,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./Dockerfile
+          file: ./src/Dockerfile
           push: true
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/${{ vars.DOCKER_IMAGE }}:latest
@@ -58,7 +58,7 @@ jobs:
       - name: Build and push (wb_responder)
         uses: docker/build-push-action@v5
         with:
-          context: ./responder
+          context: .
           file: ./responder/Dockerfile
           push: true
           tags: |
