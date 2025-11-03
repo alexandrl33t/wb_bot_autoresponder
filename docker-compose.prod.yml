@@ -10,8 +10,7 @@ services:
     volumes:
       - ~/apps/wb_bot_autoresponder/credentials.json:/app/credentials.json:ro
       - wb_data:/app/data
-    ports:
-      - "8000:8000"
+
   responder:
     image: ${DOCKER_IMAGE_RESPONDER}:latest
     restart: always
@@ -21,8 +20,6 @@ services:
     volumes:
       - ~/apps/wb_bot_autoresponder/credentials.json:/app/credentials.json:ro
       - wb_data:/app/data
-    ports:
-      - "8000:8000"
 
 volumes:
   wb_data:
