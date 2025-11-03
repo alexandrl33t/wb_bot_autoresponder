@@ -10,6 +10,7 @@ services:
     volumes:
       - ~/apps/wb_bot_autoresponder/credentials.json:/app/credentials.json:ro
       - wb_data:/app/data
+      - /etc/localtime:/etc/localtime:ro
 
   responder:
     image: ${DOCKER_IMAGE_RESPONDER}:latest
@@ -20,6 +21,7 @@ services:
     volumes:
       - ~/apps/wb_bot_autoresponder/credentials.json:/app/credentials.json:ro
       - wb_data:/app/data
+      - /etc/localtime:/etc/localtime:ro
 
 volumes:
   wb_data:
