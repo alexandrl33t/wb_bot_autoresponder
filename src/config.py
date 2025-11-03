@@ -1,3 +1,5 @@
+from logging.handlers import RotatingFileHandler
+
 from pydantic import Field, validator
 from pydantic_settings import BaseSettings
 from typing import Optional
@@ -85,27 +87,54 @@ class Settings(BaseSettings):
         return v.upper()
 
 
-def setup_logging(settings: Settings) -> None:
-    """Setup logging configuration"""
-    # Configure root logger
-    logging.basicConfig(
-        level=getattr(logging, settings.log_level),
-        format=settings.log_format,
-        handlers=[logging.StreamHandler(sys.stdout)],
-    )
+def setup_logging(settings) -> None:
+    level = getattr(logging, settings.log_level, logging.INFO)
+    fmt = settings.log_format
+    datefmt = "%Y-%m-%d %H:%M:%S"
 
-    # Add file handler if specified
+    # Снесём все существующие хендлеры root — это уберёт дубли
+    root = logging.getLogger()
+    root.setLevel(level)
+    for h in list(root.handlers):
+        root.removeHandler(h)
+
+    # Один консольный хендлер
+    sh = logging.StreamHandler(sys.stdout)
+    sh.setLevel(level)
+    sh.setFormatter(logging.Formatter(fmt=fmt, datefmt=datefmt))
+    root.addHandler(sh)
+
+    # Опционально файл с ротацией
     if settings.log_file:
-        file_handler = logging.FileHandler(settings.log_file)
-        file_handler.setLevel(getattr(logging, settings.log_level))
-        file_handler.setFormatter(logging.Formatter(settings.log_format))
-        logging.getLogger().addHandler(file_handler)
+        fh = RotatingFileHandler(
+            settings.log_file,
+            maxBytes=10 * 1024 * 1024,
+            backupCount=3,
+            encoding="utf-8",
+        )
+        fh.setLevel(level)
+        fh.setFormatter(logging.Formatter(fmt=fmt, datefmt=datefmt))
+        root.addHandler(fh)
 
-    # Configure specific loggers
+    # Уровни для «болтливых» библиотек
     logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
     logging.getLogger("telegram").setLevel(logging.WARNING)
+    logging.getLogger("telegram.ext").setLevel(logging.WARNING)
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("urllib3").setLevel(logging.WARNING)
+
+    # 4) Глобальный перехват неожиданных исключений — чтобы не терялись
+    def _handle_exception(exc_type, exc_value, exc_traceback):
+        if issubclass(exc_type, KeyboardInterrupt):
+            return  # не логируем Ctrl+C
+        logging.getLogger(__name__).exception(
+            "Uncaught exception", exc_info=(exc_type, exc_value, exc_traceback)
+        )
+
+    sys.excepthook = _handle_exception
 
 
 # Global settings instance
 settings = Settings()
+
+setup_logging(settings)

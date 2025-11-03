@@ -9,7 +9,6 @@ from src.services.user_service import UserService
 from src.services.cabinet_service import CabinetService
 from src.database.connection import get_db_session
 from src.utils import safe_strip
-from datetime import datetime
 import logging
 
 logger = logging.getLogger(__name__)
@@ -155,7 +154,6 @@ async def handle_my_cabinets(update: Update, context: ContextTypes.DEFAULT_TYPE)
     """Показать список кабинетов пользователя"""
     user = update.effective_user
     db = get_db_session()
-
     try:
         user_service = UserService(db)
         cabinet_service = CabinetService(db)
@@ -184,19 +182,28 @@ async def handle_my_cabinets(update: Update, context: ContextTypes.DEFAULT_TYPE)
         for cabinet in cabinets:
             cabinet_info = cabinet_service.get_cabinet_info(cabinet)
 
+            legal = html.escape(str(cabinet_info.get("legal_entity", "")))
+            remaining = html.escape(str(cabinet_info.get("remaining", "")))
+            url = cabinet_info.get("spreadsheet_url") or ""
+
+            # Если есть URL — делаем кликабельную ссылку; если нет — просто выводим "нет"
+            if url:
+                url_escaped = html.escape(url, quote=True)
+                sheet_line = f'📋 Таблица: <a href="{url_escaped}">Открыть</a>'
+            else:
+                sheet_line = "📋 Таблица: нет"
             cabinet_text = (
-                f"🏢 *{cabinet_info['legal_entity']}*\n\n"
-                f"📊 Остаток: {cabinet_info['remaining']}\n"
-                f"📋 Таблица: {cabinet_info['spreadsheet_url']}\n\n"
+                f"🏢 Юр. лицо: {legal}\n"
+                f"📊 Остаток: {remaining}\n"
+                f"{sheet_line}\n\n"
                 f"Тип подписки: {cabinet_info['subscription_type']}"
             )
-
             await update.message.reply_text(
                 cabinet_text,
-                parse_mode="Markdown",
+                parse_mode=ParseMode.HTML,
+                disable_web_page_preview=True,
                 reply_markup=MainKeyboards.get_main_menu_keyboard(),
             )
-
     except Exception as e:
         logger.error(f"Error showing cabinets: {e}")
         await update.message.reply_text(

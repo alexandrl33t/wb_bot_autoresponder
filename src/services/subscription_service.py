@@ -131,7 +131,7 @@ class SubscriptionService:
                 "subscription_type": "none",
             }
 
-        if not subscription.is_active:
+        if not subscription.is_active_effective:
             return {
                 "has_access": False,
                 "message": "Подписка неактивна",
@@ -185,7 +185,7 @@ class SubscriptionService:
         if subscription.subscription_type == SubscriptionType.FREE:
             return {
                 "type": "free",
-                "status": "active" if subscription.is_active else "inactive",
+                "status": "active" if subscription.is_active_effective else "inactive",
                 "remaining": subscription.remaining_responses,
                 "valid_until": None,
             }
@@ -197,8 +197,8 @@ class SubscriptionService:
 
             return {
                 "type": "paid",
-                "status": "active" if subscription.is_active else "inactive",
-                "remaining": "unlimited" if subscription.is_active else 0,
+                "status": "active" if subscription.is_active_effective else "inactive",
+                "remaining": "unlimited" if subscription.is_active_effective else 0,
                 "valid_until": subscription.valid_until,
                 "days_left": days_left,
             }

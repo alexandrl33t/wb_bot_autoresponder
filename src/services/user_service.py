@@ -99,7 +99,7 @@ class UserService:
                 "subscription_type": subscription.subscription_type,
             }
 
-        if not subscription.is_active:
+        if not subscription.is_active_effective:
             return {
                 "has_access": False,
                 "message": "Подписка неактивна",

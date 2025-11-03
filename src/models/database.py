@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timezone
 from typing import Optional, List
 from enum import Enum
 
@@ -9,11 +9,10 @@ from sqlalchemy import (
     Text,
     BigInteger,
     Integer,
-    DateTime,
     ForeignKey,
-    UniqueConstraint,
     Index,
     func,
+    MetaData,
 )
 from sqlalchemy.dialects.postgresql import UUID, TIMESTAMP
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -22,6 +21,7 @@ from cryptography.fernet import Fernet
 from src.config import settings
 
 
+# ---------- Enums ----------
 class SubscriptionType(str, Enum):
     FREE = "free"
     PAID = "paid"
@@ -33,7 +33,14 @@ class SubscriptionStatus(str, Enum):
     CANCELLED = "cancelled"
 
 
-# ---------- Шифрование для чувствительных данных ----------
+class PaymentStatus(str, Enum):
+    PENDING = "pending"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    REFUNDED = "refunded"
+
+
+# ---------- Crypto ----------
 class EncryptedString(TypeDecorator):
     impl = LargeBinary
     cache_ok = True
@@ -56,9 +63,18 @@ class EncryptedString(TypeDecorator):
         return decrypted.decode("utf-8")
 
 
+convention = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
 # ---------- База и общий миксин ----------
 class Base(DeclarativeBase):
-    pass
+    metadata = MetaData(naming_convention=convention)
 
 
 class TimestampedMixin:
@@ -168,34 +184,20 @@ class Subscription(TimestampedMixin, Base):
         TIMESTAMP(timezone=True), nullable=True
     )
 
-    # Платежные данные
-    payment_amount: Mapped[Optional[int]] = mapped_column(
-        Integer, nullable=True
-    )  # в копейках
-    payment_currency: Mapped[Optional[str]] = mapped_column(String(3), nullable=True)
-    payment_date: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
-
-    # Связи
     user: Mapped["User"] = relationship(back_populates="subscriptions")
     cabinet: Mapped[Optional["Cabinet"]] = relationship(back_populates="subscriptions")
 
     __table_args__ = (
         Index("ix_subscriptions_user", "user_id"),
         Index("ix_subscriptions_cabinet", "cabinet_id"),
-        Index("ix_subscriptions_status", "status"),
-        Index("ix_subscriptions_valid_until", "valid_until"),
     )
 
     @property
     def remaining_responses(self) -> int:
-        """Оставшиеся бесплатные ответы"""
-        return max(0, self.free_responses_limit - self.used_responses)
+        return max(0, (self.free_responses_limit or 0) - (self.used_responses or 0))
 
     @property
-    def is_active(self) -> bool:
-        """Активна ли подписка"""
+    def is_active_effective(self) -> bool:
         if self.status != SubscriptionStatus.ACTIVE:
             return False
 
@@ -203,23 +205,24 @@ class Subscription(TimestampedMixin, Base):
             return self.remaining_responses > 0
 
         if self.subscription_type == SubscriptionType.PAID:
-            return self.valid_until is None or self.valid_until > datetime.now()
+            if self.valid_until is None:
+                return True
+            # сравним в UTC, чтобы не поймать «на границе»
+            now = (
+                datetime.now(timezone.utc)
+                if self.valid_until.tzinfo
+                else datetime.now()
+            )
+            return self.valid_until > now
 
         return False
 
     def use_response(self) -> bool:
-        """Использовать один ответ. Возвращает True если успешно"""
-        if not self.is_active:
-            return False
-
-        if (
-            self.subscription_type == SubscriptionType.FREE
-            and self.remaining_responses <= 0
-        ):
-            return False
-
-        self.used_responses += 1
-        return True
+        """Списать 1 ответ (только если подписка эффективна и это FREE)."""
+        if self.is_active_effective:
+            self.used_responses += 1
+            return True
+        return False
 
 
 # ---------- История платежей ----------
@@ -237,21 +240,19 @@ class Payment(TimestampedMixin, Base):
     amount: Mapped[int] = mapped_column(Integer, nullable=False)  # в копейках
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
 
-    # Telegram платеж
-    telegram_payment_charge_id: Mapped[Optional[str]] = mapped_column(
-        String(255), nullable=True
-    )
+    provider: Mapped[Optional[str]] = mapped_column(
+        String(50)
+    )  # "telegram", "stripe", "yookassa"
+    external_id: Mapped[Optional[str]] = mapped_column(
+        String(255)
+    )  # id чека у провайдера
+    paid_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP(timezone=True))
+
+    telegram_payment_charge_id: Mapped[Optional[str]] = mapped_column(String(255))
     telegram_payment_provider_charge_id: Mapped[Optional[str]] = mapped_column(
-        String(255), nullable=True
+        String(255)
     )
 
-    # Статус
-    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
-
-    # Связи
     subscription: Mapped["Subscription"] = relationship()
 
-    __table_args__ = (
-        Index("ix_payments_subscription", "subscription_id"),
-        Index("ix_payments_status", "status"),
-    )
+    __table_args__ = (Index("ix_payments_subscription", "subscription_id"),)

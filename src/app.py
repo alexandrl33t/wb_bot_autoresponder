@@ -1,4 +1,7 @@
 import logging
+from alembic import command
+from alembic.config import Config as AlembicConfig
+from pathlib import Path
 from telegram.ext import (
     Application,
     CommandHandler,
@@ -47,17 +50,43 @@ from src.handlers.yookassa_handlers import (
 
 # Состояния диалога
 ASK_LEGAL_ENTITY, ASK_WB_TOKEN = range(2)
+logger = logging.getLogger(__name__)
+
+
+def run_migrations():
+    """Выполнить alembic upgrade head перед запуском бота."""
+
+    # путь к alembic.ini в корне проекта (в контейнере это /app/alembic.ini)
+    project_root = Path(__file__).resolve().parents[1]  # .../src -> root
+    alembic_ini = project_root / "alembic.ini"
+    alembic_dir = project_root / "alembic"
+
+    if not alembic_ini.exists():
+        raise RuntimeError(f"alembic.ini not found at {alembic_ini}")
+    if not alembic_dir.exists():
+        raise RuntimeError(f"alembic directory not found at {alembic_dir}")
+
+    cfg = AlembicConfig(str(alembic_ini))
+
+    # важное: подставляем реальный URL и расположение скриптов
+    db_url = settings.database_url
+    if not db_url:
+        raise RuntimeError("DATABASE_URL is not set (settings.DATABASE_URL or env)")
+    cfg.set_main_option("sqlalchemy.url", db_url)
+    cfg.set_main_option("script_location", str(alembic_dir))
+
+    logger.info("Running alembic migrations to head...")
+    command.upgrade(cfg, "head")
+    logger.info("Alembic migrations applied.")
 
 
 def build_application() -> Application:
-    """Создать и настроить приложение бота"""
-    # Setup logging
     setup_logging(settings)
 
-    app = Application.builder().token(settings.telegram_bot_token).build()
+    """Создать и настроить приложение бота"""
+    run_migrations()
 
-    # Создаем таблицы базы данных
-    create_tables()
+    app = Application.builder().token(settings.telegram_bot_token).build()
 
     # Conversation handler для добавления кабинета
     cabinet_conv = ConversationHandler(
@@ -174,9 +203,6 @@ async def handle_error(update: object, context: ContextTypes.DEFAULT_TYPE):
 def main():
     """Главная функция запуска бота"""
     app = build_application()
-    import logging
-
-    logger = logging.getLogger(__name__)
     logger.info("Bot is starting...")
     app.run_polling()
 
