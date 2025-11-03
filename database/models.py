@@ -1,3 +1,4 @@
+import os
 import uuid
 from datetime import datetime, timezone
 from typing import Optional, List
@@ -18,7 +19,11 @@ from sqlalchemy.dialects.postgresql import UUID, TIMESTAMP
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator, LargeBinary
 from cryptography.fernet import Fernet
-from src.config import settings
+from dotenv import load_dotenv
+
+load_dotenv()
+
+fernet_key = os.getenv("FERNET_KEY")
 
 
 # ---------- Enums ----------
@@ -47,7 +52,7 @@ class EncryptedString(TypeDecorator):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._fernet = Fernet(settings.fernet_key.encode())
+        self._fernet = Fernet(fernet_key.encode())
 
     def process_bind_param(self, value, dialect):
         if value is None:

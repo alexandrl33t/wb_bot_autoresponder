@@ -50,7 +50,7 @@ def upgrade() -> None:
         "cabinets",
         sa.Column("user_id", sa.UUID(), nullable=False),
         sa.Column("legal_entity_name", sa.String(length=255), nullable=False),
-        sa.Column("wb_token", src.models.database.EncryptedString(), nullable=False),
+        sa.Column("wb_token", database.models.EncryptedString(), nullable=False),
         sa.Column("spreadsheet_key", sa.String(length=255), nullable=True),
         sa.Column("spreadsheet_url", sa.Text(), nullable=True),
         sa.Column("is_active", sa.Boolean(), nullable=False),

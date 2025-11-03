@@ -11,35 +11,6 @@ Telegram bot for automatic responses to Wildberries reviews with database integr
 - 📱 User-friendly Telegram interface
 - 🎁 500 free responses for new users
 
-## Architecture
-
-```
-src/
-├── app.py                 # Main application entry point
-├── config.py             # Configuration settings
-├── utils.py              # Utility functions
-├── models/               # Database models
-│   ├── __init__.py
-│   └── database.py       # SQLAlchemy models
-├── database/             # Database connection
-│   ├── __init__.py
-│   └── connection.py     # DB session management
-├── services/             # Business logic
-│   ├── __init__.py
-│   ├── user_service.py   # User management
-│   ├── cabinet_service.py # Cabinet management
-│   ├── subscription_service.py # Subscription logic
-│   └── google_sheets.py  # Google Sheets integration
-├── handlers/             # Telegram handlers
-│   ├── __init__.py
-│   ├── start.py         # Start and demo handlers
-│   ├── cabinet.py       # Cabinet management
-│   ├── payment.py       # Payment handlers
-│   └── yookassa_handlers.py # Payment processing
-└── keyboards/            # Telegram keyboards
-    ├── __init__.py
-    └── main.py          # Keyboard definitions
-```
 
 ## Setup
 
@@ -82,19 +53,21 @@ LOG_FILE=
 pip install -r requirements.txt
 ```
 
-### 3. Initialize Database
-
-```bash
-python init_db.py
-```
-
 ### 4. Run the Bot
 
 ```bash
 python src/app.py
 ```
 
-## Database Models
+## Alimbic Models
+Creating migration
+```bash
+alembic revision --autogenerate -m "add new field"
+```
+P.S. Migrations automatically apply when app.py executes. 
+```bash
+alembic upgrade head 
+```
 
 ### User
 - Telegram user information
@@ -124,16 +97,4 @@ python src/app.py
 4. **Subscription**: User can buy responses or subscription
 5. **Management**: User can view cabinets and manage subscriptions
 
-## Security
 
-- WB tokens are encrypted using Fernet encryption
-- Database connections use connection pooling
-- All sensitive data is properly handled
-
-## Development
-
-The codebase follows clean architecture principles:
-- Separation of concerns
-- Dependency injection
-- Service layer pattern
-- Repository pattern (via SQLAlchemy)

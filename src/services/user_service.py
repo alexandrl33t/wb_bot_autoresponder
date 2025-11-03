@@ -1,6 +1,6 @@
 from typing import Optional, List
 from sqlalchemy.orm import Session
-from src.models.database import (
+from database.models import (
     User,
     Cabinet,
     Subscription,

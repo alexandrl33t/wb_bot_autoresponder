@@ -2,7 +2,7 @@ from telegram import Update
 from telegram.ext import ContextTypes
 from src.keyboards.main import MainKeyboards, DemoKeyboards
 from src.services.user_service import UserService
-from src.database.connection import get_db_session
+from src.utils.database import get_db_session
 import logging
 
 logger = logging.getLogger(__name__)

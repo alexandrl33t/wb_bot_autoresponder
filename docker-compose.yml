@@ -2,10 +2,25 @@ version: "3.9"
 
 services:
   bot:
-    build: .
+    build:
+      dockerfile: src/Dockerfile
     container_name: wb_bot_autoresponder
     env_file:
-      - .env
+      - src/.env
+    volumes:
+      - ./credentials.json:/app/credentials.json:ro
+    networks:
+      - dbs
+    restart: always
+
+  app:
+    build:
+      dockerfile: responder/Dockerfile
+    container_name: wb_responder
+    env_file:
+      - responder/.env
+    volumes:
+      - ./credentials.json:/app/credentials.json:ro
     networks:
       - dbs
     restart: always

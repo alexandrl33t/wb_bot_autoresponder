@@ -2,9 +2,8 @@ from typing import Optional, List, Dict, Any
 
 import requests
 from sqlalchemy.orm import Session
-from src.models.database import (
+from database.models import (
     Cabinet,
-    User,
     Subscription,
     SubscriptionType,
     SubscriptionStatus,

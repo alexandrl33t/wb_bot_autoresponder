@@ -7,8 +7,8 @@ from telegram.ext import ContextTypes, ConversationHandler
 from src.keyboards.main import MainKeyboards
 from src.services.user_service import UserService
 from src.services.cabinet_service import CabinetService
-from src.database.connection import get_db_session
-from src.utils import safe_strip
+from src.utils.database import get_db_session
+from src.utils.base import safe_strip
 import logging
 
 logger = logging.getLogger(__name__)

@@ -3,7 +3,7 @@ import os
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 from src.config import settings
-from src.models.database import Base
+from database.models import Base
 
 # Логи Alembic
 config = context.config

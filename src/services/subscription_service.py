@@ -1,7 +1,7 @@
 import uuid
 from typing import Optional
 from sqlalchemy.orm import Session
-from src.models.database import (
+from database.models import (
     Subscription,
     SubscriptionType,
     SubscriptionStatus,

@@ -13,7 +13,6 @@ from telegram.ext import (
 )
 
 from src.config import settings, setup_logging
-from src.database.connection import create_tables
 from src.keyboards.main import MainKeyboards, PaymentKeyboards
 
 # Import handlers
@@ -39,7 +38,6 @@ from src.handlers.payment import (
     handle_sub_1m,
     handle_sub_3m,
     handle_sub_12m,
-    handle_payment_type_selection,
 )
 from src.handlers.yookassa_handlers import (
     precheckout_callback,

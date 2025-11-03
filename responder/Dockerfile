@@ -14,11 +14,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # Устанавливаем зависимости Python
-COPY requirements.txt .
+COPY responder/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Копируем проект
-COPY . .
+COPY .. .
 
 # Запуск приложения
-CMD ["python", "src/app.py"]
+CMD ["python", "responder/main.py"]

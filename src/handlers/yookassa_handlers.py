@@ -2,10 +2,8 @@ from telegram import Update
 from telegram.ext import ContextTypes
 from src.services.user_service import UserService
 from src.services.subscription_service import SubscriptionService
-from src.database.connection import get_db_session
+from src.utils.database import get_db_session
 from src.keyboards.main import MainKeyboards
-from src.models.database import SubscriptionType, SubscriptionStatus
-from datetime import datetime, timedelta
 import logging
 
 logger = logging.getLogger(__name__)

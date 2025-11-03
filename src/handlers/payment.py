@@ -1,8 +1,6 @@
 from telegram import Update, LabeledPrice
 from telegram.ext import ContextTypes
 from src.keyboards.main import MainKeyboards, PaymentKeyboards
-from src.services.user_service import UserService
-from src.database.connection import get_db_session
 from src.config import settings
 import logging
 

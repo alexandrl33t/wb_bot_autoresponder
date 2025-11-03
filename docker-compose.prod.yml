@@ -1,13 +1,23 @@
 version: "3.9"
 
 services:
-  app:
+  bot:
     image: ${DOCKER_IMAGE}:latest
     restart: always
-    environment:
-      - ENV=production
+    container_name: wb_bot_autoresponder
     env_file:
-      - .env
+      - .env.bot
+    volumes:
+      - ~/apps/wb_bot_autoresponder/credentials.json:/app/credentials.json:ro
+      - wb_data:/app/data
+    ports:
+      - "8000:8000"
+  responder:
+    image: ${DOCKER_IMAGE_RESPONDER}:latest
+    restart: always
+    container_name: wb_responder
+    env_file:
+      - .env.responder
     volumes:
       - ~/apps/wb_bot_autoresponder/credentials.json:/app/credentials.json:ro
       - wb_data:/app/data
