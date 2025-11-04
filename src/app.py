@@ -22,6 +22,7 @@ from src.handlers.start import (
     handle_start_bot,
     handle_about,
     handle_close,
+    show_start_offer,
 )
 from src.handlers.cabinet import (
     handle_add_cabinet,
@@ -98,7 +99,7 @@ def build_application() -> Application:
     )
 
     # ===== Команды =====
-    app.add_handler(CommandHandler("start", handle_start_bot))
+    app.add_handler(CommandHandler("start", show_start_offer))
     app.add_handler(CommandHandler("menu", handle_menu))
     app.add_handler(cabinet_conv)
 
