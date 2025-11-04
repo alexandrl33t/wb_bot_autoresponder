@@ -1,7 +1,9 @@
 from typing import Optional, List, Dict, Any
+from datetime import datetime
 
 import requests
 from sqlalchemy.orm import Session
+
 from database.models import (
     Cabinet,
     Subscription,
@@ -10,7 +12,6 @@ from database.models import (
 )
 from src.services.google_sheets import GoogleSheetsClient
 from src.config import settings
-from datetime import datetime
 import logging
 
 logger = logging.getLogger(__name__)
@@ -28,7 +29,7 @@ class CabinetService:
     ) -> Optional[Cabinet]:
         """Создать новый кабинет"""
         try:
-            # Проверяем валидность токена (здесь должна быть реальная проверка)
+            # Проверяем валидность токена
             if not self._validate_wb_token(wb_token):
                 return None
 
@@ -50,33 +51,31 @@ class CabinetService:
 
             # Сохраняем данные таблицы
             cabinet.spreadsheet_key = key
-            cabinet.spreadsheet_url = url or spreadsheet.url
+            cabinet.spreadsheet_url = url or getattr(spreadsheet, "url", None)
 
             subscription = (
                 self.db.query(Subscription)
                 .filter(
                     Subscription.user_id == user_id,
-                    Subscription.status == SubscriptionStatus.ACTIVE,
-                    Subscription.cabinet_id.is_(None),
                 )
-                .order_by(Subscription.created_at.asc())
+                .order_by(Subscription.created_at.desc())
                 .first()
             )
 
             if subscription:
-                # Привязываем существующую активную подписку к новому кабинету
-                subscription.cabinet_id = cabinet.id
+                cabinet.sub_id = subscription.id
             else:
-                # Если нет свободной активной подписки — создаём бесплатную и тут же привязываем
+                # Если активной подписки нет — создаем бесплатную и привязываем её
                 subscription = Subscription(
                     user_id=user_id,
-                    cabinet_id=cabinet.id,
                     subscription_type=SubscriptionType.FREE,
                     status=SubscriptionStatus.ACTIVE,
                     free_responses_limit=settings.free_responses_limit,
                     used_responses=0,
                 )
                 self.db.add(subscription)
+                self.db.flush()
+                cabinet.sub_id = subscription.id
 
             self.db.commit()
 
@@ -95,30 +94,50 @@ class CabinetService:
             .filter(
                 Cabinet.id == cabinet_id,
                 Cabinet.user_id == user_id,
-                Cabinet.is_active == True,
+                Cabinet.is_active.is_(True),
             )
             .first()
         )
 
     def get_user_cabinets(self, user_id: int) -> List[Cabinet]:
-        """Получить все кабинеты пользователя"""
+        """Получить все активные кабинеты пользователя"""
         return (
             self.db.query(Cabinet)
-            .filter(Cabinet.user_id == user_id, Cabinet.is_active == True)
+            .filter(Cabinet.user_id == user_id, Cabinet.is_active.is_(True))
             .all()
         )
 
     def get_cabinet_info(self, cabinet: Cabinet) -> Dict[str, Any]:
         """Получить информацию о кабинете для отображения"""
-        # Получаем подписку пользователя
-        subscription = (
-            self.db.query(Subscription)
-            .filter(
-                Subscription.user_id == cabinet.user_id,
-                Subscription.cabinet_id == cabinet.id,
+        # Берём подписку по привязке кабинета; если что — пытаемся найти активную у пользователя
+        subscription: Optional[Subscription] = None
+        if getattr(cabinet, "sub_id", None):
+            subscription = (
+                self.db.query(Subscription)
+                .filter(Subscription.id == cabinet.sub_id)
+                .first()
             )
-            .first()
-        )
+
+        if not subscription:
+            subscription = (
+                self.db.query(Subscription)
+                .filter(
+                    Subscription.user_id == cabinet.user_id,
+                    Subscription.status == SubscriptionStatus.ACTIVE,
+                )
+                .order_by(Subscription.created_at.desc())
+                .first()
+            )
+
+        # Если подписки нет — отдаём «нулевые» данные, но не падаем
+        if not subscription:
+            return {
+                "legal_entity": cabinet.legal_entity_name,
+                "remaining": "0 ответов",
+                "spreadsheet_url": cabinet.spreadsheet_url,
+                "subscription_type": "none",
+                "active": False,
+            }
 
         remaining = f"{subscription.remaining_responses} ответов"
 

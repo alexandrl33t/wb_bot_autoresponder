@@ -3,12 +3,10 @@ import json
 import logging
 import os
 import time
+from typing import Dict, List, Optional
 
 import gspread
 from gspread.utils import ValueInputOption
-import pandas as pd
-from typing import Dict, List
-
 from dotenv import load_dotenv
 
 import all_requests
@@ -23,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 class Autoresponder:
-    send_message = None
+    send_message: Optional[tuple] = None
 
     def __init__(self, key_table, name, wb_token, bot=None):
         self.key_table = key_table
@@ -34,106 +32,53 @@ class Autoresponder:
         self.characteristics = {}
         self.bot = bot
 
-    def _get_feedbacks(self) -> pd.DataFrame:
-        rows: List[Dict] = []
+    # ------------------ API DATA FETCHERS ------------------
+
+    def _get_feedbacks(self) -> List[dict]:
         take = 5000
-        # Если нужна пагинация — можно пройтись циклами по skip
+        rows = []
         res = all_requests.get_feedbacks(
             self.wb_token, "false", take, 0, name=self.name
         )
         if res is None or not res.ok:
-            print(f"[WARN][{self.name}] get_feedbacks failed")
-            return pd.DataFrame(
-                columns=[
-                    "id",
-                    "text",
-                    "date_fb",
-                    "mark",
-                    "user_name",
-                    "subject_name",
-                    "nm_id",
-                    "supplier_article",
-                ]
-            )
-        res = res.json()
-        cnt_false = res["data"]["countUnanswered"]
-        print(f"[INFO][{self.name}] unanswered feedbacks: {cnt_false}")
-        for fb in res["data"]["feedbacks"]:
+            logger.warning("[%s] get_feedbacks failed", self.name)
+            return []
+
+        data = res.json().get("data", {})
+        cnt_false = data.get("countUnanswered", 0)
+        logger.info("[%s] unanswered feedbacks: %s", self.name, cnt_false)
+
+        for fb in data.get("feedbacks", []):
             total_text = ""
-            text = fb.get("text")
-            pros = fb.get("pros")
-            cons = fb.get("cons")
-            bables = fb.get("bables")
-            if pros:
+            if pros := fb.get("pros"):
                 total_text += f"Преимущества: {pros}\n"
-            if cons:
+            if cons := fb.get("cons"):
                 total_text += f"Недостатки: {cons}\n"
-            if text:
+            if text := fb.get("text"):
                 total_text += f"Комментарий: {text}\n"
-            if bables:
+            if bables := fb.get("bables"):
                 total_text += f"Теги: {bables}\n"
             if fb.get("photoLinks") or fb.get("video"):
                 total_text += "Приложены фото или видео\n"
-            if total_text.endswith("\n"):
-                total_text = total_text[:-1]
-            if total_text != "":
-                rows.append(
-                    {
-                        "id": fb["id"],
-                        "text": total_text,
-                        "date_fb": fb["createdDate"],
-                        "mark": fb["productValuation"],
-                        "user_name": fb["userName"],
-                        "subject_name": fb["subjectName"],
-                        "nm_id": fb["productDetails"]["nmId"],
-                        "supplier_article": fb["productDetails"]["supplierArticle"],
-                    }
-                )
+            total_text = total_text.strip()
 
-        return pd.DataFrame(
-            rows,
-            columns=[
-                "id",
-                "text",
-                "date_fb",
-                "mark",
-                "user_name",
-                "subject_name",
-                "nm_id",
-                "supplier_article",
-            ],
-        )
+            if not total_text:
+                continue
 
-    def _get_questions(self) -> pd.DataFrame:
-        rows: List[Dict] = []
+            rows.append(
+                {
+                    "id": fb["id"],
+                    "text": total_text,
+                    "date_fb": fb["createdDate"],
+                    "mark": fb["productValuation"],
+                    "user_name": fb.get("userName", ""),
+                    "subject_name": fb.get("subjectName", ""),
+                    "nm_id": fb["productDetails"]["nmId"],
+                    "supplier_article": fb["productDetails"]["supplierArticle"],
+                }
+            )
 
-        take = 10000
-        res = all_requests.get_questions(self.wb_token, "true", take, 0, name=self.name)
-        if res is None or not res.ok:
-            print(f"[WARN][{self.name}] get_questions failed")
-            return pd.DataFrame(columns=["id", "text", "date_q"])
-        res = res.json()
-        cnt_false = res["data"]["countUnanswered"]
-        print(f"[INFO][{self.name}] unanswered questions: {cnt_false}")
-
-        n = int((cnt_false + take - 1) / take) if cnt_false else 0
-        for coef in range(n or 1):
-            res = all_requests.get_questions(
-                self.wb_token, "false", take, coef * take, name=self.name
-            ).json()
-            for q in res["data"].get("questions", []):
-                if (
-                    q["state"] == "suppliersPortalSynch"
-                ):  # только новые запросы без отклоненных
-                    print(f"[{self.name}] question: {q['text']}")
-                    rows.append(
-                        {
-                            "id": q["id"],
-                            "text": q["text"],
-                            "date_q": q["createdDate"],
-                        }
-                    )
-        return pd.DataFrame(rows, columns=["id", "text", "date_q"])
+        return rows
 
     def _get_characteristics(self):
         characteristics: Dict[str, Dict[str, str]] = {}
@@ -179,45 +124,45 @@ class Autoresponder:
         return characteristics
 
     def _compose_reply(self, obj) -> str:
-        """Генерация ответа. Без каких-либо маркеров/AI-META."""
-        if hasattr(obj, "mark"):
+        """Генерация ответа. Возвращён оригинальный PROMPT с бренд-тоном."""
+        if hasattr(obj, "mark") or "mark" in obj:
             prompt = f"""
             Ты — живой, человечный и немного ироничный представитель бренда, который продаёт товары на маркетплейсе. 
             Ты отвечаешь на отзывы покупателей.
-
+            
             ВХОД:
-            - text={obj.text} — текст отзыва (НЕ цитируй и НЕ пересказывай его в ответе).  
-            - mark={obj.mark} — оценка 1–5.  
-            - user_name={obj.user_name} — имя клиента (может быть пустым/странным).  
-            - subject_name={obj.subject_name} — название основного товара.  
-            - nm_id={obj.nm_id} — артикул основного товара.  
+            - text={obj["text"]} — текст отзыва (НЕ цитируй и НЕ пересказывай его в ответе).  
+            - mark={obj["mark"]} — оценка 1–5.  
+            - user_name={obj["user_name"]} — имя клиента (может быть пустым/странным).  
+            - subject_name={obj["subject_name"]} — название основного товара.  
+            - nm_id={obj["nm_id"]} — артикул основного товара.  
             - characteristics={json.dumps(self.characteristics, ensure_ascii=False)} — словарь других наших товаров вида:
             {{Артикул: {{Название характеристики: значение характеристики, ...}} }}   
-
+            
             ЦЕЛЬ:
             - Дать искренний, дружеский, НЕ шаблонный ответ от лица представителя бренда.  
             - В тональности:  
               • 4–5★ — радость, лёгкий юмор, благодарность.  
               • 3★ — спокойный, нейтральный, с уважением к мнению.  
               • 1–2★ — тактичное участие и деликатная альтернатива, без оправданий и «товар не оправдал ожиданий».  
-
+            
             ЖЁСТКИЕ ЗАПРЕТЫ:
             - Нельзя вставлять текст отзыва или метаданные (Оценка, Товар, Теги и пр.).  
             - Никаких фраз, которые подрывают бренд.  
             - Не упоминать возвраты, доставку, логику WB. Только про товар и эмоции.  
-
+            
             СТИЛЬ:
             - Общение только на «вы».  
             - Приветствие с именем, если оно адекватное. Если имя пустое или странное — пишем без него («Здравствуйте!»).  
             - Тёплый, человечный тон. Макс. 2 эмодзи при уместности.  
             - 3–7 предложений, 350–800 знаков.  
-
+            
             РЕКОМЕНДАЦИЯ:
             - Обязательно предложи один другой товар из characteristics (не тот же nm_id):  
               • логично дополняющий или заменяющий текущий;  
               • упомяни название и «арт. XXXXXXX»;  
               • подай как дружеский совет («А вот, к слову, есть ещё …, арт. …»).  
-
+            
             ВЫХОД:
             - Один законченный ответ бренда без служебных вставок.
             """
@@ -228,11 +173,9 @@ class Autoresponder:
             )
             data = json.dumps(sh.get_all_values(), ensure_ascii=False)
             prompt = (
-                f"Ты автоответчик продавца товара на маркетплейсе Wildberries. Тебе нужно ответить на отзыв покупателя по следующим шаблонам. "
-                f"Данные будут в виде JSON. Если отсутствует ответ на вопрос, значит верным ответом является последний встретившийся. "
-                f"Шаблоны: {data}. Если считаешь, что вопрос следует отклонить, верни строку REJECTED. При необходимости - импровизируй. "
-                f"Если считаешь, что ты не попал в суть вопроса с вероятностью 1/2, то в конце ответа поставь 2 символа *. Если не уверен, что стоит отклонить - не отклоняй. "
-                f"Вот вопрос: {obj.text}"
+                f"Ты автоответчик продавца товара на маркетплейсе Wildberries. Тебе нужно ответить на отзыв покупателя по шаблонам. "
+                f"Шаблоны: {data}. Если считаешь, что вопрос следует отклонить, верни строку REJECTED. "
+                f"Вот вопрос: {obj['text']}"
             )
             resp = all_requests.ask_gpt(prompt, name=self.name)
 
@@ -244,31 +187,31 @@ class Autoresponder:
                 reply = choices[0].get("message", {}).get("content", "") or ""
 
         if not reply:
-            print(f"[WARN][{self.name}] GPT empty reply")
+            logger.warning("[%s] GPT empty reply", self.name)
             if resp is not None:
                 all_requests.debug_print_json(resp, name=self.name)
 
-        print(f"[GPT][{self.name}] given text: {getattr(obj, 'text', '')}")
-        print(f"[GPT][{self.name}] reply: {reply}")
-        return reply
+        logger.debug("[%s] reply: %s", self.name, reply)
+        return reply.strip()
 
-    def _send_reply(self, obj, reply: str):
-        if hasattr(obj, "mark"):
-            resp = all_requests.send_reply_feedback(
-                self.wb_token, obj.id, reply, name=self.name
-            )
-        else:
-            state = "none" if reply == "REJECTED" else "wbRu"
-            resp = all_requests.send_reply_question(
-                self.wb_token, obj.id, reply, state, name=self.name
-            )
+    # ------------------ WB REPLY ------------------
+
+    def _send_reply(self, fb: dict, reply: str) -> bool:
+        resp = all_requests.send_reply_feedback(
+            self.wb_token, fb["id"], reply, name=self.name
+        )
         if resp and resp.ok:
-            print(f"[INFO][{self.name}] Sent reply for id={obj.id}")
+            logger.info("[%s] Sent reply for id=%s", self.name, fb["id"])
             return True
-        print(
-            f"[WARN][{self.name}] Failed to send reply for id={obj.id}, status={getattr(resp, 'status_code', 'NA')}"
+        logger.warning(
+            "[%s] Failed to send reply for id=%s, status=%s",
+            self.name,
+            fb["id"],
+            getattr(resp, "status_code", "NA"),
         )
         return False
+
+    # ------------------ SHEET UPDATES ------------------
 
     def _append_rows_bulk_top(self, name_sheet: str, rows: list[list]):
         if not rows:
@@ -276,77 +219,89 @@ class Autoresponder:
         for attempt in range(1, MAX_RETRIES + 1):
             try:
                 ws = self.sh.worksheet(name_sheet)
-                # вставляем под заголовок (строка 2); rows[::-1] — чтобы «верхом» шла последняя добавленная
                 ws.insert_rows(
                     rows[::-1], row=2, value_input_option=ValueInputOption.raw
                 )
-                print(
-                    f"[INFO][{self.name}] Prepended {len(rows)} rows to sheet '{name_sheet}'"
+                logger.info(
+                    "[%s] Prepended %d rows to sheet '%s'",
+                    self.name,
+                    len(rows),
+                    name_sheet,
                 )
                 break
             except Exception as ex:
-                print(
-                    f"[WARN][{self.name}] Failed to prepend rows to sheet '{name_sheet}': {ex}"
-                )
+                logger.warning("[%s] Failed to prepend rows: %s", self.name, ex)
                 time.sleep(ERROR_SLEEP_TIME)
 
+    # ------------------ SUBSCRIPTION USAGE ------------------
+
     def use_response(self):
+        """Списать 1 ответ из подписки и при необходимости уведомить пользователя."""
         try:
             inc = increment_used_response_by_spreadsheet(self.key_table)
-            if not inc.success and inc.reason:
-                logger.warning(f"[SUB] increment failed: {inc.reason}")
-            else:
-                logger.info(
-                    f"[SUB] used_responses +1; remaining_after={inc.remaining_after}"
-                )
-                if inc.threshold_hit and inc.telegram_user_id:
-                    try:
-                        self.send_message = (
-                            inc.telegram_user_id,
-                            f"Уважаемый {inc.full_name or 'пользователь'}, "
-                            f"у Вас осталось {inc.remaining_after} автоответов по текущей подписке. "
-                            f"Рекомендуем пополнить баланс, чтобы автоответы не остановились.",
-                        )
-                    except Exception as e:
-                        logger.warning(f"[SUB] failed to send threshold notice: {e}")
+            if not inc.success:
+                logger.warning("[SUB] increment failed: %s", inc.reason)
+                return False
+
+            logger.info(
+                "[SUB] used_responses +1; remaining_after=%s", inc.remaining_after
+            )
+
+            if inc.remaining_after == 0:
+                # лимит исчерпан
+                if inc.telegram_user_id:
+                    self.send_message = (
+                        inc.telegram_user_id,
+                        f"Уважаемый {inc.full_name or 'пользователь'}, лимит Ваших автоответов закончился.\n"
+                        f"Автоответы отключены до момента пополнения баланса.",
+                    )
+                    return False
         except Exception as e:
-            logger.exception(f"[SUB] unexpected error on increment: {e}")
+            logger.exception("[SUB] unexpected error on increment: %s", e)
+        return True
+
+    # ------------------ MAIN LOOP ------------------
 
     def update_feedbacks(self):
         rows_to_write = []
         feedbacks = self._get_feedbacks()
-        i = 0
-        for fb in feedbacks.itertuples():
+
+        for fb in feedbacks:
             reply = self._compose_reply(fb)
             if not reply:
                 continue
 
             date_ans = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            check = self._send_reply(fb, reply)
-            if check:
+            if self._send_reply(fb, reply):
                 rows_to_write.append(
                     [
-                        fb.supplier_article,
-                        fb.nm_id,
-                        fb.date_fb,
-                        fb.mark,
-                        fb.text,
+                        fb["supplier_article"],
+                        fb["nm_id"],
+                        fb["date_fb"],
+                        fb["mark"],
+                        fb["text"],
                         reply,
                         date_ans,
                     ]
                 )
-                self.use_response()
-            i += 1
-            if i == 1 and rows_to_write:
-                i = 0
+                if not self.use_response():
+                    break
+
+            # сразу пишем блоками по 1 для устойчивости (можно увеличить до 10)
+            if len(rows_to_write) >= 1:
                 self._append_rows_bulk_top("Отзывы", rows_to_write)
-                rows_to_write = []
+                rows_to_write.clear()
+
+        # отправка уведомления пользователю
         if self.bot and self.send_message:
-            self.bot.send_message(self.send_message[0], self.send_message[1])
-            logger.info(f"[SUB] threshold notice sent to {self.send_message[0]}")
+            chat_id, msg = self.send_message
+            try:
+                self.bot.send_message(chat_id, msg)
+                logger.info("[SUB] notification sent to %s", chat_id)
+            except Exception as e:
+                logger.warning("[SUB] failed to send message: %s", e)
 
     def start_autoresponder(self):
-        print(f"[INFO] Start autoresponder for {self.name}")
+        logger.info("[INFO] Start autoresponder for %s", self.name)
         self.characteristics = self._get_characteristics()
         self.update_feedbacks()
-        # self.update_questions()

@@ -101,14 +101,12 @@ class TimestampedMixin:
 class User(TimestampedMixin, Base):
     __tablename__ = "users"
 
-    # Telegram данные
     telegram_user_id: Mapped[int] = mapped_column(
         BigInteger, nullable=False, unique=True, index=True
     )
     telegram_username: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
 
-    # Статус пользователя
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     # Связи
@@ -120,7 +118,7 @@ class User(TimestampedMixin, Base):
     )
 
 
-# ---------- Кабинеты (подключенные WB аккаунты) ----------
+# ---------- Кабинеты (теперь имеют ссылку на подписку через sub_id) ----------
 class Cabinet(TimestampedMixin, Base):
     __tablename__ = "cabinets"
 
@@ -144,10 +142,17 @@ class Cabinet(TimestampedMixin, Base):
     # Статус кабинета
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
+    # ссылка на подписку
+    sub_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("subscriptions.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
     # Связи
     user: Mapped["User"] = relationship(back_populates="cabinets")
-    subscriptions: Mapped[List["Subscription"]] = relationship(
-        back_populates="cabinet", cascade="all, delete-orphan"
+    subscription: Mapped[Optional["Subscription"]] = relationship(
+        back_populates="cabinets", foreign_keys=[sub_id]
     )
 
     __table_args__ = (
@@ -165,11 +170,6 @@ class Subscription(TimestampedMixin, Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
 
-    # Кабинет (опционально, может быть общая подписка)
-    cabinet_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("cabinets.id", ondelete="CASCADE"), nullable=True
-    )
-
     # Тип подписки
     subscription_type: Mapped[SubscriptionType] = mapped_column(
         String(20), nullable=False, default=SubscriptionType.FREE
@@ -185,12 +185,12 @@ class Subscription(TimestampedMixin, Base):
     used_responses: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     user: Mapped["User"] = relationship(back_populates="subscriptions")
-    cabinet: Mapped[Optional["Cabinet"]] = relationship(back_populates="subscriptions")
-
-    __table_args__ = (
-        Index("ix_subscriptions_user", "user_id"),
-        Index("ix_subscriptions_cabinet", "cabinet_id"),
+    # Новая обратная связь: какие кабинеты "подписаны" на эту подписку
+    cabinets: Mapped[List["Cabinet"]] = relationship(
+        back_populates="subscription", cascade="save-update"
     )
+
+    __table_args__ = (Index("ix_subscriptions_user", "user_id"),)
 
     @property
     def remaining_responses(self) -> int:
@@ -203,7 +203,7 @@ class Subscription(TimestampedMixin, Base):
         return self.remaining_responses > 0
 
     def use_response(self) -> bool:
-        """Списать 1 ответ (только если подписка эффективна и это FREE)."""
+        """Списать 1 ответ (только если подписка эффективна)."""
         if self.is_active_effective:
             self.used_responses += 1
             return True

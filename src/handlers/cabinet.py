@@ -11,6 +11,11 @@ from src.utils.database import get_db_session
 from src.utils.base import safe_strip
 import logging
 
+from database.models import (
+    Subscription,
+    SubscriptionStatus,
+)
+
 logger = logging.getLogger(__name__)
 
 # Состояния диалога
@@ -99,7 +104,6 @@ async def handle_wb_token(update: Update, context: ContextTypes.DEFAULT_TYPE):
             full_name=user.full_name or "Пользователь",
             username=user.username,
         )
-
         logger.info(f"User: {db_user.id}")
 
         access_info = user_service.check_user_access(db_user.id)

@@ -166,7 +166,8 @@ async def _apply_paid_pack(
 
         sub.subscription_type = SubscriptionType.PAID
         sub.status = SubscriptionStatus.ACTIVE
-        sub.free_responses_limit = sub.free_responses_limit + pack_count
+        free_responses = sub.free_responses_limit - sub.used_responses
+        sub.free_responses_limit = pack_count + free_responses
         sub.used_responses = 0
 
         db.add(sub)

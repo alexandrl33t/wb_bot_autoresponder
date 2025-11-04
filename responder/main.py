@@ -27,28 +27,22 @@ logger = logging.getLogger(__name__)
 load_dotenv()
 
 TELEBOT_TOKEN = os.getenv("TELEBOT_TOKEN")
-MAX_WORKERS = int(
-    os.getenv("MAX_WORKERS", "6")
-)  # верхняя граница параллельных клиентов
-CLIENT_RETRIES = int(os.getenv("CLIENT_RETRIES", "3"))  # ретраи на клиента
+MAX_WORKERS = int(os.getenv("MAX_WORKERS", "6"))
+CLIENT_RETRIES = int(os.getenv("CLIENT_RETRIES", "3"))
 RETRY_SLEEP_SEC = int(os.getenv("RETRY_SLEEP_SEC", "300"))
-SCHEDULE_SECONDS = int(os.getenv("SCHEDULE_SECONDS", "30"))  # тик планировщика
+SCHEDULE_SECONDS = int(os.getenv("SCHEDULE_SECONDS", "30"))
 
 bot = telebot.TeleBot(TELEBOT_TOKEN)
 
-# Постоянный пул воркеров (живёт всё время программы)
+# Постоянный пул воркеров
 _executor = ThreadPoolExecutor(max_workers=MAX_WORKERS, thread_name_prefix="client")
 
-# Таблица «кто сейчас выполняется»: key -> Future
 _running: Dict[str, Future] = {}
 _running_lock = threading.Lock()
-
-# Чтобы не накладывались одновременные тики добавления задач
 _tick_lock = threading.Lock()
 
-# ---------------- Вспомогательное ----------------
 
-
+# ---------------- Вспомогательные ----------------
 class Update:
     def __init__(
         self, key_table: str, name: str, wb_token: str, bot: telebot.TeleBot = None
@@ -60,19 +54,18 @@ class Update:
 
 
 def _client_key(name: str, key_table: str) -> str:
-    """Уникальный ключ клиента, чтобы не запускать дубли."""
     return f"{name}::{key_table or 'no_key'}"
 
 
 def _on_done(client_key: str):
-    """Коллбек: удалить клиента из _running по завершении задачи."""
+    """Удалить клиента из пула при завершении."""
     with _running_lock:
         _running.pop(client_key, None)
-    print(f"[INFO] done: {client_key}")
+    logger.info("[DONE] %s", client_key)
 
 
 def _run_client_task(key_table: str, name: str, wb_token: str):
-    """Задача для пула: ретраи + запуск клиента."""
+    """Запуск клиента с ретраями."""
     time.sleep(random.uniform(0, 1.5))
     for attempt in range(1, CLIENT_RETRIES + 1):
         try:
@@ -82,53 +75,64 @@ def _run_client_task(key_table: str, name: str, wb_token: str):
         except Exception as ex:
             msg = f"ERROR AUTORESPONDER name:{name} try:{attempt}/{CLIENT_RETRIES} Error: {ex}"
             logger.exception(msg)
-            # try:
-            #     bot.send_message("-1002417112074", msg)
-            # except Exception:
-            #     logger.warning("Failed to send error message to Telegram", exc_info=True)
             if attempt < CLIENT_RETRIES:
                 time.sleep(RETRY_SLEEP_SEC)
 
 
-# ---------------- Логика отбора клиентов из БД ----------------
+# ---------------- Логика подписок ----------------
+def _pick_subscription_for_cabinet(db, cab: Cabinet) -> Optional[Subscription]:
+    """
+    Новая логика:
+      1) Если у кабинета задан sub_id — пробуем по нему.
+      2) Иначе ищем активную подписку пользователя.
+      3) Если нашли — привязываем к кабинету.
+    """
+    # 1. Прямая связь через sub_id
+    if cab.sub_id:
+        sub = (
+            db.query(Subscription)
+            .filter(
+                Subscription.id == cab.sub_id,
+                Subscription.status == SubscriptionStatus.ACTIVE,
+            )
+            .first()
+        )
+        if sub:
+            return sub
 
-
-def _pick_subscription_for_cabinet(db, user_id, cabinet_id) -> Optional[Subscription]:
-    """Сначала активная, привязанная к кабинету; если нет — любая активная у пользователя."""
+    # 2. Ищем активную подписку пользователя
     sub = (
         db.query(Subscription)
         .filter(
-            Subscription.user_id == user_id,
+            Subscription.user_id == cab.user_id,
             Subscription.status == SubscriptionStatus.ACTIVE,
-            Subscription.cabinet_id == cabinet_id,
         )
+        .order_by(Subscription.created_at.desc())
         .first()
     )
+
+    # 3. Привязываем к кабинету, если нашли
     if sub:
-        return sub
-    return (
-        db.query(Subscription)
-        .filter(
-            Subscription.user_id == user_id,
-            Subscription.status == SubscriptionStatus.ACTIVE,
-        )
-        .order_by(Subscription.created_at.asc())
-        .first()
-    )
+        try:
+            cab.sub_id = sub.id
+            db.add(cab)
+            db.commit()
+            logger.debug("[DB] Attached sub_id=%s to cabinet %s", sub.id, cab.id)
+        except Exception:
+            db.rollback()
+            logger.warning("[DB] Failed to attach sub_id to cabinet %s", cab.id)
+
+    return sub
 
 
 def _remaining_free(sub: Subscription) -> int:
     return max(0, (sub.free_responses_limit or 0) - (sub.used_responses or 0))
 
 
+# ---------------- Получение клиентов ----------------
 def get_clients() -> List[dict]:
     """
-    Из БД получаем список запусков autoresponder'а.
-    Возвращаем список словарей с полями:
-      - enabled: bool
-      - name: str
-      - wb_token: str
-      - key_table: str | ""
+    Возвращает список активных кабинетов с рабочими токенами и таблицами.
     """
     db = get_db_session()
     clients: List[dict] = []
@@ -138,12 +142,11 @@ def get_clients() -> List[dict]:
         cabinets: List[Cabinet] = (
             db.query(Cabinet).filter(Cabinet.is_active.is_(True)).all()
         )
-
         if not cabinets:
             return clients
 
         for cab in cabinets:
-            sub = _pick_subscription_for_cabinet(db, cab.user_id, cab.id)
+            sub = _pick_subscription_for_cabinet(db, cab)
             if not sub:
                 logger.info(
                     f"Skip cabinet {cab.id}: no active subscription for user {cab.user_id}"
@@ -153,7 +156,7 @@ def get_clients() -> List[dict]:
 
             if not sub.is_active_effective:
                 logger.info(
-                    f"Skip cabinet {cab.id}: FREE limit exhausted (remaining={_remaining_free(sub)})"
+                    f"Skip cabinet {cab.id}: limit exhausted (remaining={_remaining_free(sub)})"
                 )
                 skipped += 1
                 continue
@@ -162,14 +165,14 @@ def get_clients() -> List[dict]:
                 {
                     "enabled": True,
                     "name": cab.legal_entity_name or f"cabinet-{cab.id}",
-                    "wb_token": cab.wb_token,  # EncryptedString расшифруется ORM'ом
+                    "wb_token": cab.wb_token,
                     "key_table": cab.spreadsheet_key or "",
                 }
             )
 
         if skipped:
             logger.info(
-                f"Filtered out {skipped} cabinet(s) due to subscription constraints"
+                f"Filtered out {skipped} cabinet(s) with expired or missing subscriptions"
             )
 
         return clients
@@ -185,36 +188,34 @@ def get_clients() -> List[dict]:
 
 
 # ---------------- Планировщик ----------------
-
-
 def all_start_to_user():
-    """Каждый тик: читаем список клиентов из БД и ДОБАВЛЯЕМ в пул только тех, кто ещё не бежит."""
+    """Каждый тик: обновить список клиентов и запустить новые."""
     with _tick_lock:
         clients = None
         for i in range(3):
             try:
                 clients = get_clients()
-                logger.info(f"Got clients: {len(clients)}")
+                logger.info("Got clients: %d", len(clients))
                 break
             except Exception as ex:
-                warn = f"[WARN] Clients haven't got from DB\nError: {ex}"
-                print(warn)
+                warn = f"[WARN] Clients not loaded (try {i + 1}): {ex}"
+                logger.warning(warn)
                 try:
                     bot.send_message("-1002417112074", warn)
                 except Exception:
                     pass
                 time.sleep(60)
-        if clients is None:
+
+        if not clients:
             return
 
         enabled = [c for c in clients if c.get("enabled")]
         if not enabled:
-            print("[INFO] No enabled clients (DB)")
+            logger.info("No enabled clients (DB)")
             return
 
         added = 0
         with _running_lock:
-            # почистим «зомби»
             dead = [k for k, f in _running.items() if f.done()]
             for k in dead:
                 _running.pop(k, None)
@@ -231,19 +232,22 @@ def all_start_to_user():
                 _running[key] = fut
                 added += 1
 
-        print(
-            f"[INFO] tick: enabled={len(enabled)}, running={len(_running)}, added_now={added}]"
+        logger.info(
+            "[TICK] enabled=%d, running=%d, added_now=%d",
+            len(enabled),
+            len(_running),
+            added,
         )
 
 
 def main():
-    # Первый прогон сразу
+    """Главная точка входа."""
     all_start_to_user()
-
-    # Планировщик: каждые SCHEDULE_SECONDS
     schedule.every(SCHEDULE_SECONDS).seconds.do(all_start_to_user)
-    print(
-        f"[INFO] scheduler started: every {SCHEDULE_SECONDS} second(s), MAX_WORKERS={MAX_WORKERS}"
+    logger.info(
+        "[INFO] scheduler started: every %d sec, MAX_WORKERS=%d",
+        SCHEDULE_SECONDS,
+        MAX_WORKERS,
     )
 
     try:
