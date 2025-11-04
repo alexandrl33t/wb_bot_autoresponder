@@ -115,44 +115,19 @@ class CabinetService:
             self.db.query(Subscription)
             .filter(
                 Subscription.user_id == cabinet.user_id,
-                Subscription.status == SubscriptionStatus.ACTIVE,
                 Subscription.cabinet_id == cabinet.id,
             )
             .first()
         )
 
-        if not subscription:
-            subscription = (
-                self.db.query(Subscription)
-                .filter(
-                    Subscription.user_id == cabinet.user_id,
-                    Subscription.status == SubscriptionStatus.ACTIVE,
-                )
-                .first()
-            )
-
-        if not subscription:
-            return {
-                "legal_entity": cabinet.legal_entity_name,
-                "remaining": "Подписка не найдена",
-                "spreadsheet_url": cabinet.spreadsheet_url,
-                "subscription_type": "none",
-            }
-
-        if subscription.subscription_type == SubscriptionType.FREE:
-            remaining = f"{subscription.remaining_responses} бесплатных ответов"
-        else:
-            if subscription.valid_until:
-                days_left = (subscription.valid_until - datetime.now()).days
-                remaining = f"{days_left} дней до окончания"
-            else:
-                remaining = "Безлимитная подписка"
+        remaining = f"{subscription.remaining_responses} ответов"
 
         return {
             "legal_entity": cabinet.legal_entity_name,
             "remaining": remaining,
             "spreadsheet_url": cabinet.spreadsheet_url,
             "subscription_type": subscription.subscription_type,
+            "active": subscription.is_active_effective,
         }
 
     def _validate_wb_token(self, token: str) -> bool:

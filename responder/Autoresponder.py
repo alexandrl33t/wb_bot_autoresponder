@@ -1,5 +1,6 @@
 import datetime
 import json
+import logging
 import os
 import time
 
@@ -11,22 +12,27 @@ from typing import Dict, List
 from dotenv import load_dotenv
 
 import all_requests
+from utils.database import increment_used_response_by_spreadsheet
 
 load_dotenv()
 
 GOOGLE_TABLE_KEY_DATA_OF_PATTERNS = os.getenv("GOOGLE_TABLE_KEY_DATA_OF_PATTERNS")
 ERROR_SLEEP_TIME = 60
 MAX_RETRIES = 3
+logger = logging.getLogger(__name__)
 
 
 class Autoresponder:
-    def __init__(self, key_table, name, wb_token):
+    send_message = None
+
+    def __init__(self, key_table, name, wb_token, bot=None):
         self.key_table = key_table
         self.name = name
         self.wb_token = wb_token
         self.gc = gspread.service_account(filename="credentials.json")
         self.sh = self.gc.open_by_key(key_table)
         self.characteristics = {}
+        self.bot = bot
 
     def _get_feedbacks(self) -> pd.DataFrame:
         rows: List[Dict] = []
@@ -284,6 +290,28 @@ class Autoresponder:
                 )
                 time.sleep(ERROR_SLEEP_TIME)
 
+    def use_response(self):
+        try:
+            inc = increment_used_response_by_spreadsheet(self.key_table)
+            if not inc.success and inc.reason:
+                logger.warning(f"[SUB] increment failed: {inc.reason}")
+            else:
+                logger.info(
+                    f"[SUB] used_responses +1; remaining_after={inc.remaining_after}"
+                )
+                if inc.threshold_hit and inc.telegram_user_id:
+                    try:
+                        self.send_message = (
+                            inc.telegram_user_id,
+                            f"Уважаемый {inc.full_name or 'пользователь'}, "
+                            f"у Вас осталось {inc.remaining_after} автоответов по текущей подписке. "
+                            f"Рекомендуем пополнить баланс, чтобы автоответы не остановились.",
+                        )
+                    except Exception as e:
+                        logger.warning(f"[SUB] failed to send threshold notice: {e}")
+        except Exception as e:
+            logger.exception(f"[SUB] unexpected error on increment: {e}")
+
     def update_feedbacks(self):
         rows_to_write = []
         feedbacks = self._get_feedbacks()
@@ -307,29 +335,18 @@ class Autoresponder:
                         date_ans,
                     ]
                 )
-
+                self.use_response()
             i += 1
             if i == 1 and rows_to_write:
                 i = 0
                 self._append_rows_bulk_top("Отзывы", rows_to_write)
                 rows_to_write = []
-
-    # def update_questions(self):
-    #     rows_to_write = []
-    #     questions = self._get_questions()
-    #     for q in questions.itertuples():
-    #         reply = self._compose_reply(q)
-    #         if not reply:
-    #             continue
-    #         check = self._send_reply(q, reply)
-    #         if check:
-    #             rows_to_write.append([q.text, q.date_q, reply])
-    #     if rows_to_write:
-    #         ws = self.sh.worksheet("Вопросы")
-    #         ws.insert_rows(rows_to_write[::-1], row=2, value_input_option=ValueInputOption.raw)
+        if self.bot and self.send_message:
+            self.bot.send_message(self.send_message[0], self.send_message[1])
+            logger.info(f"[SUB] threshold notice sent to {self.send_message[0]}")
 
     def start_autoresponder(self):
         print(f"[INFO] Start autoresponder for {self.name}")
-        self.characteristics = self._get_characteristics()
+        self.characteristics = self._get_characteristics()  # TODO: uncomment
         self.update_feedbacks()
         # self.update_questions()

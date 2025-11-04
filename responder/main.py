@@ -50,8 +50,10 @@ _tick_lock = threading.Lock()
 
 
 class Update:
-    def __init__(self, key_table: str, name: str, wb_token: str):
-        self.client = Autoresponder(key_table, name, wb_token)
+    def __init__(
+        self, key_table: str, name: str, wb_token: str, bot: telebot.TeleBot = None
+    ):
+        self.client = Autoresponder(key_table, name, wb_token, bot)
 
     def start(self):
         self.client.start_autoresponder()
@@ -74,7 +76,7 @@ def _run_client_task(key_table: str, name: str, wb_token: str):
     time.sleep(random.uniform(0, 1.5))
     for attempt in range(1, CLIENT_RETRIES + 1):
         try:
-            updater = Update(key_table, name, wb_token)
+            updater = Update(key_table, name, wb_token, bot)
             updater.start()
             return
         except Exception as ex:

@@ -196,8 +196,12 @@ async def handle_my_cabinets(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 f"🏢 Юр. лицо: {legal}\n"
                 f"📊 Остаток: {remaining}\n"
                 f"{sheet_line}\n\n"
-                f"Тип подписки: {cabinet_info['subscription_type']}"
+                f"Тип подписки: {cabinet_info['subscription_type']}\n"
             )
+            if cabinet_info.get("active", False):
+                cabinet_text = cabinet_text + "✅ Активна"
+            else:
+                cabinet_text = cabinet_text + "❌Не активна"
             await update.message.reply_text(
                 cabinet_text,
                 parse_mode=ParseMode.HTML,

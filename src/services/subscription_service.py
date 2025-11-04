@@ -73,9 +73,7 @@ class SubscriptionService:
             self.db.rollback()
             return False
 
-    def activate_subscription(
-        self, user_id: int, days: int, amount: int, currency: str
-    ) -> bool:
+    def activate_subscription(self, user_id: int, amount: int, currency: str) -> bool:
         """Активировать подписку на определенный период"""
         try:
             subscription = self.get_user_subscription(user_id)
@@ -95,8 +93,6 @@ class SubscriptionService:
                 # Обновляем существующую подписку
                 subscription.subscription_type = SubscriptionType.PAID
 
-            # Устанавливаем срок действия
-            subscription.valid_until = datetime.now() + timedelta(days=days)
             subscription.payment_amount = amount
             subscription.payment_currency = currency
             subscription.payment_date = datetime.now()
@@ -111,7 +107,7 @@ class SubscriptionService:
             self.db.add(payment)
 
             self.db.commit()
-            logger.info(f"Activated subscription for user {user_id} for {days} days")
+            logger.info(f"Activated subscription for user {user_id}")
             return True
 
         except Exception as e:
@@ -141,7 +137,7 @@ class SubscriptionService:
 
         remaining = subscription.remaining_responses
 
-        if subscription.subscription_type == SubscriptionType.FREE and remaining <= 0:
+        if remaining <= 0:
             return {
                 "has_access": False,
                 "message": "Исчерпан лимит бесплатных ответов",
@@ -154,7 +150,6 @@ class SubscriptionService:
             "message": "Доступ разрешен",
             "remaining_responses": remaining,
             "subscription_type": subscription.subscription_type.value,
-            "valid_until": subscription.valid_until,
         }
 
     def use_response(self, user_id: int) -> bool:
@@ -179,29 +174,13 @@ class SubscriptionService:
                 "type": "none",
                 "status": "inactive",
                 "remaining": 0,
-                "valid_until": None,
             }
 
-        if subscription.subscription_type == SubscriptionType.FREE:
-            return {
-                "type": "free",
-                "status": "active" if subscription.is_active_effective else "inactive",
-                "remaining": subscription.remaining_responses,
-                "valid_until": None,
-            }
-        else:
-            days_left = None
-            if subscription.valid_until:
-                delta = subscription.valid_until - datetime.now()
-                days_left = max(0, delta.days)
-
-            return {
-                "type": "paid",
-                "status": "active" if subscription.is_active_effective else "inactive",
-                "remaining": "unlimited" if subscription.is_active_effective else 0,
-                "valid_until": subscription.valid_until,
-                "days_left": days_left,
-            }
+        return {
+            "type": "free",
+            "status": "active" if subscription.is_active_effective else "inactive",
+            "remaining": subscription.remaining_responses,
+        }
 
     def _has_any_free_subscription(self, user_id) -> bool:
         return (

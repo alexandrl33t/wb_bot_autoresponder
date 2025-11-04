@@ -184,11 +184,6 @@ class Subscription(TimestampedMixin, Base):
     )
     used_responses: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
-    # Срок действия (для платных подписок)
-    valid_until: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
-
     user: Mapped["User"] = relationship(back_populates="subscriptions")
     cabinet: Mapped[Optional["Cabinet"]] = relationship(back_populates="subscriptions")
 
@@ -205,22 +200,7 @@ class Subscription(TimestampedMixin, Base):
     def is_active_effective(self) -> bool:
         if self.status != SubscriptionStatus.ACTIVE:
             return False
-
-        if self.subscription_type == SubscriptionType.FREE:
-            return self.remaining_responses > 0
-
-        if self.subscription_type == SubscriptionType.PAID:
-            if self.valid_until is None:
-                return True
-            # сравним в UTC, чтобы не поймать «на границе»
-            now = (
-                datetime.now(timezone.utc)
-                if self.valid_until.tzinfo
-                else datetime.now()
-            )
-            return self.valid_until > now
-
-        return False
+        return self.remaining_responses > 0
 
     def use_response(self) -> bool:
         """Списать 1 ответ (только если подписка эффективна и это FREE)."""
