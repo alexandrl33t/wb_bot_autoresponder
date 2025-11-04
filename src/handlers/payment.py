@@ -7,10 +7,10 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+# ===== Кнопка "Купить ответы" =====
 async def handle_buy_responses(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Показать пакеты ответов"""
+    """Показать клавиатуру выбора пакетов ответов"""
     text = "📦 *Пакеты ответов*\n\nВыберите подходящий пакет:"
-
     await update.message.reply_text(
         text,
         parse_mode="Markdown",
@@ -18,34 +18,10 @@ async def handle_buy_responses(update: Update, context: ContextTypes.DEFAULT_TYP
     )
 
 
-async def handle_buy_subscription(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Показать подписки"""
-    text = "📅 *Подписки*\n\nВыберите подходящую подписку:"
-
-    await update.message.reply_text(
-        text,
-        parse_mode="Markdown",
-        reply_markup=PaymentKeyboards.get_subscription_keyboard(),
-    )
-
-
-async def handle_pack_100(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Обработка покупки пакета 100 ответов"""
-    prices = [LabeledPrice("100 ответов", 2000 * 100)]  # в копейках
-    await update.message.reply_invoice(
-        title="Пакет 100 ответов",
-        description="100 автоматических ответов на отзывы",
-        payload="pack_100",
-        provider_token=settings.telegram_provider_token,
-        currency="RUB",
-        prices=prices,
-        start_parameter="responses_pack",
-    )
-
-
+# ===== Обработчики по пакетам =====
 async def handle_pack_500(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Обработка покупки пакета 500 ответов"""
-    prices = [LabeledPrice("500 ответов", 8000 * 100)]
+    """Пакет 500 ответов — 1000 ₽"""
+    prices = [LabeledPrice("500 ответов", 1000 * 100)]  # в копейках
     await update.message.reply_invoice(
         title="Пакет 500 ответов",
         description="500 автоматических ответов на отзывы",
@@ -57,13 +33,13 @@ async def handle_pack_500(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
-async def handle_pack_1000(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Обработка покупки пакета 1000 ответов"""
-    prices = [LabeledPrice("1000 ответов", 15000 * 100)]
+async def handle_pack_3000(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Пакет 3000 ответов — 4500 ₽"""
+    prices = [LabeledPrice("3000 ответов", 4500 * 100)]
     await update.message.reply_invoice(
-        title="Пакет 1000 ответов",
-        description="1000 автоматических ответов на отзывы",
-        payload="pack_1000",
+        title="Пакет 3000 ответов",
+        description="3000 автоматических ответов на отзывы",
+        payload="pack_3000",
         provider_token=settings.telegram_provider_token,
         currency="RUB",
         prices=prices,
@@ -71,60 +47,38 @@ async def handle_pack_1000(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
-async def handle_sub_1m(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Обработка подписки на 1 месяц"""
-    prices = [LabeledPrice("Подписка на 1 месяц", 3000 * 100)]
+async def handle_pack_5000(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Пакет 5000 ответов — 6000 ₽"""
+    prices = [LabeledPrice("5000 ответов", 6000 * 100)]
     await update.message.reply_invoice(
-        title="Подписка на 1 месяц",
-        description="Безлимитные ответы на отзывы на 1 месяц",
-        payload="sub_1m",
+        title="Пакет 5000 ответов",
+        description="5000 автоматических ответов на отзывы",
+        payload="pack_5000",
         provider_token=settings.telegram_provider_token,
         currency="RUB",
         prices=prices,
-        start_parameter="subscription",
+        start_parameter="responses_pack",
     )
 
 
-async def handle_sub_3m(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Обработка подписки на 3 месяца"""
-    prices = [LabeledPrice("Подписка на 3 месяца", 7500 * 100)]
+async def handle_pack_20000(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Пакет 20000 ответов — 15000 ₽"""
+    prices = [LabeledPrice("20000 ответов", 15000 * 100)]
     await update.message.reply_invoice(
-        title="Подписка на 3 месяца",
-        description="Безлимитные ответы на отзывы на 3 месяца",
-        payload="sub_3m",
+        title="Пакет 20000 ответов",
+        description="20000 автоматических ответов на отзывы",
+        payload="pack_20000",
         provider_token=settings.telegram_provider_token,
         currency="RUB",
         prices=prices,
-        start_parameter="subscription",
+        start_parameter="responses_pack",
     )
 
 
-async def handle_sub_12m(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Обработка подписки на 12 месяцев"""
-    prices = [LabeledPrice("Подписка на 12 месяцев", 30000 * 100)]
-    await update.message.reply_invoice(
-        title="Подписка на 12 месяцев",
-        description="Безлимитные ответы на отзывы на 12 месяцев",
-        payload="sub_12m",
-        provider_token=settings.telegram_provider_token,
-        currency="RUB",
-        prices=prices,
-        start_parameter="subscription",
-    )
-
-
-async def handle_payment_type_selection(
-    update: Update, context: ContextTypes.DEFAULT_TYPE
-):
-    """Обработка выбора типа оплаты"""
-    text = (
-        "💳 *Выберите тип оплаты*\n\n"
-        "• Пакеты ответов — фиксированное количество ответов\n"
-        "• Подписка — безлимитные ответы на период"
-    )
-
+# ===== Отмена =====
+async def handle_payment_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Отмена: возвращаем главное меню"""
     await update.message.reply_text(
-        text,
-        parse_mode="Markdown",
-        reply_markup=MainKeyboards.get_payment_type_keyboard(),
+        "Действие отменено.",
+        reply_markup=MainKeyboards.get_main_menu_keyboard(),
     )

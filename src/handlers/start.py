@@ -1,6 +1,7 @@
 from telegram import Update
 from telegram.ext import ContextTypes
 from src.keyboards.main import MainKeyboards, DemoKeyboards
+from src.services.cabinet_service import CabinetService
 from src.services.user_service import UserService
 from src.utils.database import get_db_session
 import logging
@@ -60,9 +61,47 @@ async def show_start_offer(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def handle_start_bot(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Обработчик кнопки 'Запустить бота'"""
-    # Показываем демонстрацию
-    await show_demo(update, context)
+    """Обработчик кнопки '🚀 Запустить бота'"""
+    user = update.effective_user
+    db = get_db_session()
+
+    try:
+        user_service = UserService(db)
+        cabinet_service = CabinetService(db)
+
+        db_user = user_service.get_user(user.id)
+
+        # если юзер не найден, создаем
+        if not db_user:
+            db_user = user_service.get_or_create_user(
+                telegram_user_id=user.id,
+                full_name=user.full_name or "Пользователь",
+                username=user.username,
+            )
+            logger.info(f"Создан новый пользователь: {db_user.id}")
+
+        # проверяем, есть ли у него хотя бы один активный кабинет
+        user_cabinets = cabinet_service.get_user_cabinets(db_user.id)
+
+        if user_cabinets:
+            # уже есть кабинет — показываем главное меню
+            await update.message.reply_text(
+                "✅ У вас уже есть активный кабинет.\n"
+                "Вы можете продолжить работу ниже:",
+                reply_markup=MainKeyboards.get_main_menu_keyboard(),
+            )
+        else:
+            # кабинетов нет — показываем демонстрацию
+            await show_demo(update, context)
+
+    except Exception as e:
+        logger.error(f"Error in handle_start_bot: {e}")
+        await update.message.reply_text(
+            "❌ Произошла ошибка при запуске. Попробуйте позже.",
+            reply_markup=MainKeyboards.get_main_menu_keyboard(),
+        )
+    finally:
+        db.close()
 
 
 async def show_demo(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -133,5 +172,5 @@ async def handle_about(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def handle_close(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Обработчик кнопки 'Закрыть'"""
     await update.message.reply_text(
-        "Клавиатура закрыта. Для открытия меню введите /start", reply_markup=None
+        "Клавиатура закрыта. Для открытия меню введите /menu", reply_markup=None
     )

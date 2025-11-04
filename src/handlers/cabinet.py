@@ -100,7 +100,8 @@ async def handle_wb_token(update: Update, context: ContextTypes.DEFAULT_TYPE):
             username=user.username,
         )
 
-        # Проверяем доступ
+        logger.info(f"User: {db_user.id}")
+
         access_info = user_service.check_user_access(db_user.id)
         if not access_info["has_access"]:
             await update.message.reply_text(
@@ -129,7 +130,9 @@ async def handle_wb_token(update: Update, context: ContextTypes.DEFAULT_TYPE):
         cabinet_info = cabinet_service.get_cabinet_info(cabinet)
 
         success_text = build_success_text(cabinet_info)
-
+        logger.info(
+            f"Created cabinet for {db_user.id} legal_entity = {str(cabinet_info.get('legal_entity', ''))}"
+        )
         await update.message.reply_text(
             success_text,
             parse_mode=ParseMode.HTML,
