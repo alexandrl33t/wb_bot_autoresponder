@@ -347,6 +347,6 @@ class Autoresponder:
 
     def start_autoresponder(self):
         print(f"[INFO] Start autoresponder for {self.name}")
-        self.characteristics = self._get_characteristics()  # TODO: uncomment
+        self.characteristics = self._get_characteristics()
         self.update_feedbacks()
         # self.update_questions()
