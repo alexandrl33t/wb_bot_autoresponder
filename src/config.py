@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     )
 
     free_responses_limit: int = Field(
-        default=500, ge=1, le=10000, description="Free responses limit"
+        default=5000, ge=1, le=10000, description="Free responses limit"
     )
 
     # Logging Configuration

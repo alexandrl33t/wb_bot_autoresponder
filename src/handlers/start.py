@@ -49,7 +49,6 @@ async def show_start_offer(update: Update, context: ContextTypes.DEFAULT_TYPE):
     offer_text = (
         "🎉 *Добро пожаловать в WB Autoresponder Bot!*\n\n"
         "🤖 Автоматические ответы на отзывы к вашим товарам на Wildberries\n\n"
-        "🎁 *Первые 500 отзывов обрабатываем бесплатно!*\n\n"
         "Нажмите кнопку ниже, чтобы увидеть, как это работает 👇"
     )
 

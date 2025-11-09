@@ -33,7 +33,10 @@ class MainKeyboards:
         """Главное меню после запуска"""
         return ReplyKeyboardMarkup(
             [
-                [MainKeyboards.BUY_RESPONSES, MainKeyboards.ADD_CABINET],
+                [
+                    # MainKeyboards.BUY_RESPONSES, TODO: в будущем раскомментить как будет яснокак продаем
+                    MainKeyboards.ADD_CABINET
+                ],
                 [MainKeyboards.MY_CABINETS, MainKeyboards.UPDATE_CABINET],  # ← НОВОЕ
                 [MainKeyboards.ABOUT],
             ],

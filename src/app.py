@@ -161,30 +161,30 @@ def build_application() -> Application:
         MessageHandler(filters.Regex(f"^{MainKeyboards.CLOSE}$"), handle_close)
     )
 
-    # ===== Покупка пакетов =====
-    app.add_handler(
-        MessageHandler(
-            filters.Regex(f"^{MainKeyboards.BUY_RESPONSES}$"), handle_buy_responses
-        )
-    )
-    app.add_handler(
-        MessageHandler(filters.Regex(f"^{PaymentKeyboards.PACK_500}$"), handle_pack_500)
-    )
-    app.add_handler(
-        MessageHandler(
-            filters.Regex(f"^{PaymentKeyboards.PACK_3000}$"), handle_pack_3000
-        )
-    )
-    app.add_handler(
-        MessageHandler(
-            filters.Regex(f"^{PaymentKeyboards.PACK_5000}$"), handle_pack_5000
-        )
-    )
-    app.add_handler(
-        MessageHandler(
-            filters.Regex(f"^{PaymentKeyboards.PACK_20000}$"), handle_pack_20000
-        )
-    )
+    # ===== Покупка пакетов ===== TODO:в будущем раскомментить как будет ясно как продаем
+    # app.add_handler(
+    #     MessageHandler(
+    #         filters.Regex(f"^{MainKeyboards.BUY_RESPONSES}$"), handle_buy_responses
+    #     )
+    # )
+    # app.add_handler(
+    #     MessageHandler(filters.Regex(f"^{PaymentKeyboards.PACK_500}$"), handle_pack_500)
+    # )
+    # app.add_handler(
+    #     MessageHandler(
+    #         filters.Regex(f"^{PaymentKeyboards.PACK_3000}$"), handle_pack_3000
+    #     )
+    # )
+    # app.add_handler(
+    #     MessageHandler(
+    #         filters.Regex(f"^{PaymentKeyboards.PACK_5000}$"), handle_pack_5000
+    #     )
+    # )
+    # app.add_handler(
+    #     MessageHandler(
+    #         filters.Regex(f"^{PaymentKeyboards.PACK_20000}$"), handle_pack_20000
+    #     )
+    # )
 
     # Отмена из меню пакетов
     app.add_handler(
