@@ -178,3 +178,22 @@ class CabinetService:
 
         logger.info(f"Deactivated cabinet: {cabinet_id}")
         return True
+
+    def update_wb_token(self, cabinet_id: int, new_token: str) -> bool:
+        """Обновить WB токен для кабинета"""
+        try:
+            # Валидация токена (опционально — ваш реальный GET на ping)
+            if not self._validate_wb_token(new_token):
+                return False
+
+            cabinet: Cabinet | None = self.db.query(Cabinet).get(cabinet_id)
+            if not cabinet:
+                return False
+
+            cabinet.wb_token = new_token
+            self.db.add(cabinet)
+            self.db.commit()
+            return True
+        except Exception:
+            self.db.rollback()
+            raise

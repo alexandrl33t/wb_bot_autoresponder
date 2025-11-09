@@ -30,6 +30,10 @@ from src.handlers.cabinet import (
     handle_wb_token,
     handle_my_cabinets,
     cancel_cabinet_setup,
+    handle_update_cabinet_entry,
+    handle_update_select_cabinet,
+    handle_update_action,
+    handle_update_new_token,
 )
 from src.handlers.payment import (
     handle_buy_responses,
@@ -66,6 +70,9 @@ def run_migrations():
     logger.info("Alembic migrations applied.")
 
 
+UPDATE_SELECT_CABINET, UPDATE_ACTION, UPDATE_NEW_TOKEN = range(2, 5)
+
+
 def build_application() -> Application:
     """Создать и настроить приложение бота"""
     setup_logging(settings)
@@ -98,10 +105,45 @@ def build_application() -> Application:
         allow_reentry=True,
     )
 
+    # ===== Диалог обновления кабинета (НОВОЕ) =====
+    update_cabinet_conv = ConversationHandler(
+        entry_points=[
+            MessageHandler(
+                filters.Regex(f"^{MainKeyboards.UPDATE_CABINET}$"),
+                handle_update_cabinet_entry,
+            ),
+            CommandHandler("update", handle_update_cabinet_entry),
+        ],
+        states={
+            UPDATE_SELECT_CABINET: [
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND, handle_update_select_cabinet
+                )
+            ],
+            UPDATE_ACTION: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, handle_update_action)
+            ],
+            UPDATE_NEW_TOKEN: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, handle_update_new_token)
+            ],
+        },
+        fallbacks=[
+            MessageHandler(
+                filters.Regex(f"^{MainKeyboards.CANCEL}$"), cancel_cabinet_setup
+            ),
+            CommandHandler("cancel", cancel_cabinet_setup),
+            MessageHandler(
+                filters.Regex(f"^{MainKeyboards.BACK}$"), handle_update_action
+            ),
+        ],
+        allow_reentry=True,
+    )
+
     # ===== Команды =====
     app.add_handler(CommandHandler("start", show_start_offer))
     app.add_handler(CommandHandler("menu", handle_menu))
     app.add_handler(cabinet_conv)
+    app.add_handler(update_cabinet_conv)  # ← НОВОЕ
 
     # ===== Главное меню =====
     app.add_handler(
@@ -119,13 +161,12 @@ def build_application() -> Application:
         MessageHandler(filters.Regex(f"^{MainKeyboards.CLOSE}$"), handle_close)
     )
 
-    # ===== Покупка пакетов (кнопка и сами пакеты) =====
+    # ===== Покупка пакетов =====
     app.add_handler(
         MessageHandler(
             filters.Regex(f"^{MainKeyboards.BUY_RESPONSES}$"), handle_buy_responses
         )
     )
-
     app.add_handler(
         MessageHandler(filters.Regex(f"^{PaymentKeyboards.PACK_500}$"), handle_pack_500)
     )
@@ -152,7 +193,7 @@ def build_application() -> Application:
         )
     )
 
-    # ===== Платежи (Telegram Payments / YooKassa) =====
+    # ===== Платежи =====
     app.add_handler(PreCheckoutQueryHandler(precheckout_callback))
     app.add_handler(
         MessageHandler(filters.SUCCESSFUL_PAYMENT, process_successful_payment)

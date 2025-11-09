@@ -1,3 +1,5 @@
+# --- ДОБАВЬТЕ/ИЗМЕНИТЕ в файле src/keyboards/main.py ---
+
 from telegram import ReplyKeyboardMarkup, InlineKeyboardMarkup, InlineKeyboardButton
 from typing import List
 
@@ -8,6 +10,7 @@ class MainKeyboards:
     START_BOT = "🚀 Запустить бота"
     ADD_CABINET = "📂 Добавить кабинет"
     MY_CABINETS = "📋 Мои кабинеты"
+    UPDATE_CABINET = "🔄 Обновить кабинет"
     ABOUT = "💡 О боте"
     CLOSE = "🚪 Закрыть"
 
@@ -30,11 +33,9 @@ class MainKeyboards:
         """Главное меню после запуска"""
         return ReplyKeyboardMarkup(
             [
-                [
-                    MainKeyboards.BUY_RESPONSES,
-                    MainKeyboards.ADD_CABINET,
-                ],
-                [MainKeyboards.MY_CABINETS, MainKeyboards.ABOUT],
+                [MainKeyboards.BUY_RESPONSES, MainKeyboards.ADD_CABINET],
+                [MainKeyboards.MY_CABINETS, MainKeyboards.UPDATE_CABINET],  # ← НОВОЕ
+                [MainKeyboards.ABOUT],
             ],
             resize_keyboard=True,
         )
@@ -74,6 +75,8 @@ class PaymentKeyboards:
 class CabinetKeyboards:
     """Клавиатуры для кабинетов"""
 
+    UPDATE_TOKEN = "🔑 Обновить токен"  # ← НОВОЕ
+
     @staticmethod
     def get_cabinet_actions_keyboard() -> ReplyKeyboardMarkup:
         return ReplyKeyboardMarkup(
@@ -81,6 +84,17 @@ class CabinetKeyboards:
                 [MainKeyboards.BUY_RESPONSES],
                 [MainKeyboards.CABINET_SETTINGS],
                 [MainKeyboards.BACK],
+            ],
+            resize_keyboard=True,
+        )
+
+    @staticmethod
+    def get_update_actions_keyboard() -> ReplyKeyboardMarkup:
+        """Клавиатура действий с выбранным кабинетом"""
+        return ReplyKeyboardMarkup(
+            [
+                [CabinetKeyboards.UPDATE_TOKEN],
+                [MainKeyboards.BACK, MainKeyboards.CANCEL],
             ],
             resize_keyboard=True,
         )
