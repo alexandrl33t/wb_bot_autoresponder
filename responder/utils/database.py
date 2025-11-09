@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.pool import StaticPool
@@ -10,6 +12,7 @@ from database.models import (
     Subscription,
     SubscriptionStatus,
     User,
+    ResponseLog,
 )
 
 logger = logging.getLogger(__name__)
@@ -181,6 +184,81 @@ def increment_used_response_by_spreadsheet(
             db.rollback()
         logger.exception("increment_used_response_by_spreadsheet failed")
         return IncResult(False, None, False, None, None, f"error:{e}")
+    finally:
+        if own:
+            try:
+                db.close()
+            except Exception:
+                pass
+
+
+def _parse_iso_z(dt_str: Optional[str]) -> Optional[datetime]:
+    if not dt_str:
+        return None
+    try:
+        # '2025-11-09T13:50:26Z' -> aware datetime
+        return datetime.fromisoformat(dt_str.replace("Z", "+00:00"))
+    except Exception:
+        return None
+
+
+def add_feedback_response_by_spreadsheet(
+    spreadsheet_key: str,
+    feedback_id: Optional[str],
+    feedback_created_at_str: Optional[str],
+    product_nm_id: Optional[int],
+    product_article: Optional[str],
+    db: Optional[Session] = None,
+) -> bool:
+    """
+    Логирует факт ответа по отзыву.
+    Ищет кабинет по spreadsheet_key и пытается привязать последнюю подписку.
+    """
+    own = False
+    if db is None:
+        db = get_db_session()
+        own = True
+
+    try:
+        cab: Optional[Cabinet] = (
+            db.query(Cabinet).filter(Cabinet.spreadsheet_key == spreadsheet_key).first()
+        )
+        if not cab:
+            logger.warning(
+                "add_feedback_response: cabinet_not_found for %s", spreadsheet_key
+            )
+            return False
+
+        # 1) пробуем sub_id из кабинета без фильтра по статусу
+        sub: Optional[Subscription] = None
+        if cab.sub_id:
+            sub = db.query(Subscription).filter(Subscription.id == cab.sub_id).first()
+
+        # 2) если нет — берём самую новую подписку пользователя (любой статус)
+        if not sub:
+            sub = (
+                db.query(Subscription)
+                .filter(Subscription.user_id == cab.user_id)
+                .order_by(Subscription.created_at.desc())
+                .first()
+            )
+
+        log = ResponseLog(
+            cabinet_id=cab.id,
+            sub_id=sub.id if sub else None,
+            feedback_id=feedback_id,
+            feedback_created_at=_parse_iso_z(feedback_created_at_str),
+            product_nm_id=product_nm_id,
+            product_article=product_article,
+        )
+        db.add(log)
+        db.commit()
+        return True
+    except Exception as e:
+        logger.exception("add_feedback_response_by_spreadsheet failed: %s", e)
+        if own:
+            db.rollback()
+        return False
     finally:
         if own:
             try:

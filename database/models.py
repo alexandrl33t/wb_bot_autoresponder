@@ -241,3 +241,40 @@ class Payment(TimestampedMixin, Base):
     subscription: Mapped["Subscription"] = relationship()
 
     __table_args__ = (Index("ix_payments_subscription", "subscription_id"),)
+
+
+# ---------- Логи ответов ----------
+class ResponseLog(TimestampedMixin, Base):
+    __tablename__ = "responses"
+
+    # к какой подписке и кабинету относится расход
+    sub_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("subscriptions.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    cabinet_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("cabinets.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    # мета из WB
+    feedback_id: Mapped[Optional[str]] = mapped_column(
+        String(255), nullable=True
+    )  # не FK
+    feedback_created_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True)
+    )
+    product_nm_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    product_article: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+
+    # связи
+    cabinet: Mapped["Cabinet"] = relationship()
+    subscription: Mapped[Optional["Subscription"]] = relationship()
+
+    __table_args__ = (
+        Index("ix_responses_cabinet", "cabinet_id"),
+        Index("ix_responses_sub", "sub_id"),
+        Index("ix_responses_created_at", "created_at"),
+    )

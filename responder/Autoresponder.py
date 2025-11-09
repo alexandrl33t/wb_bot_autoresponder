@@ -10,7 +10,10 @@ from gspread.utils import ValueInputOption
 from dotenv import load_dotenv
 
 import all_requests
-from utils.database import increment_used_response_by_spreadsheet
+from utils.database import (
+    increment_used_response_by_spreadsheet,
+    add_feedback_response_by_spreadsheet,
+)
 
 load_dotenv()
 
@@ -286,6 +289,17 @@ class Autoresponder:
                 )
                 if not self.use_response():
                     break
+
+                try:
+                    add_feedback_response_by_spreadsheet(
+                        self.key_table,
+                        feedback_id=fb.get("id"),
+                        feedback_created_at_str=fb.get("date_fb"),
+                        product_nm_id=fb.get("nm_id"),
+                        product_article=fb.get("supplier_article"),
+                    )
+                except Exception as e:
+                    logger.warning("[DB] failed to log response: %s", e)
 
             # сразу пишем блоками по 1 для устойчивости (можно увеличить до 10)
             if len(rows_to_write) >= 1:
