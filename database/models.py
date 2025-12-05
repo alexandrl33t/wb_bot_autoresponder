@@ -1,9 +1,11 @@
 import os
 import uuid
-from datetime import datetime, timezone
-from typing import Optional, List
+from datetime import datetime
 from enum import Enum
+from typing import Optional, List
 
+from cryptography.fernet import Fernet
+from dotenv import load_dotenv
 from sqlalchemy import (
     Boolean,
     String,
@@ -18,8 +20,6 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import UUID, TIMESTAMP
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator, LargeBinary
-from cryptography.fernet import Fernet
-from dotenv import load_dotenv
 
 load_dotenv()
 
@@ -149,7 +149,7 @@ class Cabinet(TimestampedMixin, Base):
         nullable=True,
     )
     only_for_comments: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=True
+        Boolean, nullable=False, default=False
     )
 
     # Связи
