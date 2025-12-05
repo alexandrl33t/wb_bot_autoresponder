@@ -101,11 +101,7 @@ class CabinetService:
 
     def get_user_cabinets(self, user_id: int) -> List[Cabinet]:
         """Получить все активные кабинеты пользователя"""
-        return (
-            self.db.query(Cabinet)
-            .filter(Cabinet.user_id == user_id, Cabinet.is_active.is_(True))
-            .all()
-        )
+        return self.db.query(Cabinet).filter(Cabinet.user_id == user_id).all()
 
     def get_cabinet_info(self, cabinet: Cabinet) -> Dict[str, Any]:
         """Получить информацию о кабинете для отображения"""
@@ -197,3 +193,59 @@ class CabinetService:
         except Exception:
             self.db.rollback()
             raise
+
+    def toggle_pause(self, cabinet_id: str) -> bool:
+        """Переключить статус активности кабинета (Пауза / Возобновить)"""
+        try:
+            cabinet: Cabinet | None = (
+                self.db.query(Cabinet).filter(Cabinet.id == cabinet_id).first()
+            )
+
+            if not cabinet:
+                return False
+
+            # Инвертируем флаг активности
+            cabinet.is_active = not cabinet.is_active
+
+            self.db.add(cabinet)
+            self.db.commit()
+
+            logger.info(
+                f"Cabinet {cabinet_id} active state switched to {cabinet.is_active}"
+            )
+
+            return True
+
+        except Exception as e:
+            logger.error(f"Error toggling pause for cabinet {cabinet_id}: {e}")
+            self.db.rollback()
+            return False
+
+    def toggle_comments(self, cabinet_id: str) -> bool:
+        """Переключить режим ответа только на комментарии (on/off)."""
+        try:
+            cabinet: Cabinet | None = (
+                self.db.query(Cabinet).filter(Cabinet.id == cabinet_id).first()
+            )
+
+            if not cabinet:
+                return False
+
+            # Инвертируем значение only_for_comments
+            cabinet.only_for_comments = not cabinet.only_for_comments
+
+            self.db.add(cabinet)
+            self.db.commit()
+
+            logger.info(
+                f"Cabinet {cabinet_id} only_for_comments switched to {cabinet.only_for_comments}"
+            )
+
+            return True
+
+        except Exception as e:
+            logger.error(
+                f"Error toggling only_for_comments for cabinet {cabinet_id}: {e}"
+            )
+            self.db.rollback()
+            return False

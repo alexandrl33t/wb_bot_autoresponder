@@ -45,9 +45,14 @@ _tick_lock = threading.Lock()
 # ---------------- Вспомогательные ----------------
 class Update:
     def __init__(
-        self, key_table: str, name: str, wb_token: str, bot: telebot.TeleBot = None
+        self,
+        key_table: str,
+        name: str,
+        wb_token: str,
+        bot: telebot.TeleBot = None,
+        only_for_comments: bool = False,
     ):
-        self.client = Autoresponder(key_table, name, wb_token, bot)
+        self.client = Autoresponder(key_table, name, wb_token, bot, only_for_comments)
 
     def start(self):
         self.client.start_autoresponder()
@@ -64,12 +69,12 @@ def _on_done(client_key: str):
     logger.info("[DONE] %s", client_key)
 
 
-def _run_client_task(key_table: str, name: str, wb_token: str):
+def _run_client_task(key_table: str, name: str, wb_token: str, only_for_comments: bool):
     """Запуск клиента с ретраями."""
     time.sleep(random.uniform(0, 1.5))
     for attempt in range(1, CLIENT_RETRIES + 1):
         try:
-            updater = Update(key_table, name, wb_token, bot)
+            updater = Update(key_table, name, wb_token, bot, only_for_comments)
             updater.start()
             return
         except Exception as ex:
@@ -167,6 +172,7 @@ def get_clients() -> List[dict]:
                     "name": cab.legal_entity_name or f"cabinet-{cab.id}",
                     "wb_token": cab.wb_token,
                     "key_table": cab.spreadsheet_key or "",
+                    "only_for_comments": cab.only_for_comments,
                 }
             )
 
@@ -177,8 +183,8 @@ def get_clients() -> List[dict]:
 
         return clients
 
-    except Exception:
-        logger.exception("Failed to fetch clients from DB")
+    except Exception as e:
+        logger.exception(f"Failed to fetch clients from DB {e}")
         return clients
     finally:
         try:
@@ -226,7 +232,11 @@ def all_start_to_user():
                     continue  # уже бежит
 
                 fut = _executor.submit(
-                    _run_client_task, c.get("key_table") or "", c["name"], c["wb_token"]
+                    _run_client_task,
+                    c.get("key_table") or "",
+                    c["name"],
+                    c["wb_token"],
+                    c["only_for_comments"],
                 )
                 fut.add_done_callback(lambda f, k=key: _on_done(k))
                 _running[key] = fut

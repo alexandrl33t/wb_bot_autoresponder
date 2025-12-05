@@ -12,10 +12,25 @@ from telegram.ext import (
     filters,
     ContextTypes,
     PreCheckoutQueryHandler,
+    CallbackQueryHandler,
 )
 
 from src.config import settings, setup_logging
-from src.keyboards.main import MainKeyboards, PaymentKeyboards
+from src.handlers.cabinet import (
+    handle_add_cabinet,
+    handle_legal_entity,
+    handle_wb_token,
+    handle_my_cabinets,
+    cancel_cabinet_setup,
+    handle_update_new_token,
+    callback_update_token,
+    callback_toggle_pause,
+    callback_toggle_comments,
+    UPDATE_TOKEN_WAIT_INPUT,
+)
+from src.handlers.payment import (
+    handle_payment_cancel,
+)
 
 # Import handlers
 from src.handlers.start import (
@@ -24,29 +39,11 @@ from src.handlers.start import (
     handle_close,
     show_start_offer,
 )
-from src.handlers.cabinet import (
-    handle_add_cabinet,
-    handle_legal_entity,
-    handle_wb_token,
-    handle_my_cabinets,
-    cancel_cabinet_setup,
-    handle_update_cabinet_entry,
-    handle_update_select_cabinet,
-    handle_update_action,
-    handle_update_new_token,
-)
-from src.handlers.payment import (
-    handle_buy_responses,
-    handle_pack_500,
-    handle_pack_3000,
-    handle_pack_5000,
-    handle_pack_20000,
-    handle_payment_cancel,
-)
 from src.handlers.yookassa_handlers import (
     precheckout_callback,
     process_successful_payment,
 )
+from src.keyboards.main import MainKeyboards
 
 ASK_LEGAL_ENTITY, ASK_WB_TOKEN = range(2)
 logger = logging.getLogger(__name__)
@@ -105,45 +102,34 @@ def build_application() -> Application:
         allow_reentry=True,
     )
 
-    # ===== Диалог обновления кабинета (НОВОЕ) =====
-    update_cabinet_conv = ConversationHandler(
+    # ===== Команды =====
+    app.add_handler(CommandHandler("start", show_start_offer))
+    app.add_handler(CommandHandler("menu", handle_menu))
+    app.add_handler(cabinet_conv)
+
+    token_update_conv = ConversationHandler(
         entry_points=[
-            MessageHandler(
-                filters.Regex(f"^{MainKeyboards.UPDATE_CABINET}$"),
-                handle_update_cabinet_entry,
-            ),
-            CommandHandler("update", handle_update_cabinet_entry),
+            CallbackQueryHandler(callback_update_token, pattern=r"^cab_update_token_")
         ],
         states={
-            UPDATE_SELECT_CABINET: [
-                MessageHandler(
-                    filters.TEXT & ~filters.COMMAND, handle_update_select_cabinet
-                )
-            ],
-            UPDATE_ACTION: [
-                MessageHandler(filters.TEXT & ~filters.COMMAND, handle_update_action)
-            ],
-            UPDATE_NEW_TOKEN: [
+            UPDATE_TOKEN_WAIT_INPUT: [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, handle_update_new_token)
             ],
         },
         fallbacks=[
             MessageHandler(
                 filters.Regex(f"^{MainKeyboards.CANCEL}$"), cancel_cabinet_setup
-            ),
-            CommandHandler("cancel", cancel_cabinet_setup),
-            MessageHandler(
-                filters.Regex(f"^{MainKeyboards.BACK}$"), handle_update_action
-            ),
+            )
         ],
-        allow_reentry=True,
     )
 
-    # ===== Команды =====
-    app.add_handler(CommandHandler("start", show_start_offer))
-    app.add_handler(CommandHandler("menu", handle_menu))
-    app.add_handler(cabinet_conv)
-    app.add_handler(update_cabinet_conv)  # ← НОВОЕ
+    app.add_handler(token_update_conv)
+    app.add_handler(
+        CallbackQueryHandler(callback_toggle_pause, pattern=r"^cab_toggle_pause_")
+    )
+    app.add_handler(
+        CallbackQueryHandler(callback_toggle_comments, pattern=r"^cab_toggle_comments_")
+    )
 
     # ===== Главное меню =====
     app.add_handler(

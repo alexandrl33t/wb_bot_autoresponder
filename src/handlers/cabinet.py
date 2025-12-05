@@ -1,20 +1,17 @@
 import asyncio
 import html
+import logging
 
 from telegram import Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes, ConversationHandler
-from src.keyboards.main import MainKeyboards, CabinetKeyboards
-from src.services.user_service import UserService
-from src.services.cabinet_service import CabinetService
-from src.utils.database import get_db_session
-from src.utils.base import safe_strip
-import logging
 
-from database.models import (
-    Subscription,
-    SubscriptionStatus,
-)
+from database.models import Cabinet
+from src.keyboards.main import MainKeyboards, CabinetKeyboards
+from src.services.cabinet_service import CabinetService
+from src.services.user_service import UserService
+from src.utils.base import safe_strip
+from src.utils.database import get_db_session
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +19,7 @@ logger = logging.getLogger(__name__)
 ASK_LEGAL_ENTITY, ASK_WB_TOKEN = range(2)
 
 UPDATE_SELECT_CABINET, UPDATE_ACTION, UPDATE_NEW_TOKEN = range(2, 5)
+UPDATE_TOKEN_WAIT_INPUT = 1000
 
 
 async def handle_add_cabinet(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -215,7 +213,11 @@ async def handle_my_cabinets(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 cabinet_text,
                 parse_mode=ParseMode.HTML,
                 disable_web_page_preview=True,
-                reply_markup=MainKeyboards.get_main_menu_keyboard(),
+                reply_markup=CabinetKeyboards.controls(
+                    cabinet.id,
+                    active=cabinet.is_active,
+                    comments_enabled=cabinet.only_for_comments,
+                ),
             )
     except Exception as e:
         logger.error(f"Error showing cabinets: {e}")
@@ -357,12 +359,24 @@ async def handle_update_action(update: Update, context: ContextTypes.DEFAULT_TYP
 async def handle_update_new_token(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Пользователь присылает новый токен; сохраняем и подтверждаем"""
     new_token = safe_strip(update.message.text)
+
+    # Отмена
     if new_token == MainKeyboards.CANCEL or not new_token:
         return await cancel_cabinet_setup(update, context)
 
-    # Пытаемся удалить сообщение с токеном
+    # Проверка ASCII
     try:
-        await asyncio.sleep(1)
+        new_token.encode("ascii")
+    except UnicodeEncodeError:
+        await update.message.reply_text(
+            "❌ Токен должен содержать только латиницу. Попробуйте ещё раз:",
+            reply_markup=MainKeyboards.get_cancel_keyboard(),
+        )
+        return UPDATE_TOKEN_WAIT_INPUT  # ← ВОЗВРАТ ПРАВИЛЬНОГО СОСТОЯНИЯ
+
+    # Пытаемся удалить сообщение пользователя
+    try:
+        await asyncio.sleep(0.5)
         await context.bot.delete_message(
             chat_id=update.effective_chat.id,
             message_id=update.message.message_id,
@@ -370,34 +384,38 @@ async def handle_update_new_token(update: Update, context: ContextTypes.DEFAULT_
     except Exception as e:
         logger.warning(f"Не удалось удалить сообщение с токеном при обновлении: {e}")
 
-    cabinet_id = context.user_data.get("selected_cabinet_id")
+    # Получаем cabinet_id
+    cabinet_id = context.user_data.get("update_token_cabinet_id")
     if not cabinet_id:
         await update.message.reply_text(
-            "Не удалось определить выбранный кабинет. Начните заново.",
+            "❌ Ошибка: не удалось определить кабинет.",
             reply_markup=MainKeyboards.get_main_menu_keyboard(),
         )
         context.user_data.clear()
         return ConversationHandler.END
 
+    # Обновление токена
     db = get_db_session()
     try:
         cabinet_service = CabinetService(db)
         ok = cabinet_service.update_wb_token(cabinet_id=cabinet_id, new_token=new_token)
+
         if not ok:
             await update.message.reply_text(
-                "❌ Токен некорректен или кабинет не найден. Попробуйте ещё раз.",
-                reply_markup=MainKeyboards.get_main_menu_keyboard(),
+                "❌ Токен некорректный. Попробуйте снова:",
+                reply_markup=MainKeyboards.get_cancel_keyboard(),
             )
-            return UPDATE_ACTION
+            return UPDATE_TOKEN_WAIT_INPUT  # ← ЕДИНСТВЕННЫЙ ПРАВИЛЬНЫЙ ВОЗВРАТ
 
         await update.message.reply_text(
-            "✅ Токен успешно обновлён.",
+            "✅ Токен успешно обновлён!",
             reply_markup=MainKeyboards.get_main_menu_keyboard(),
         )
+
     except Exception as e:
         logger.error(f"Error updating token: {e}")
         await update.message.reply_text(
-            "❌ Произошла ошибка при обновлении токена. Попробуйте позже.",
+            "❌ Ошибка при обновлении токена. Попробуйте позже.",
             reply_markup=MainKeyboards.get_main_menu_keyboard(),
         )
     finally:
@@ -405,3 +423,82 @@ async def handle_update_new_token(update: Update, context: ContextTypes.DEFAULT_
         context.user_data.clear()
 
     return ConversationHandler.END
+
+
+async def callback_update_token(update: Update, context):
+    q = update.callback_query
+    await q.answer()
+
+    cabinet_id = str(q.data.split("_")[-1])
+    context.user_data["update_token_cabinet_id"] = cabinet_id
+
+    await q.message.reply_text("🔑 Отправьте новый токен:")
+    return UPDATE_TOKEN_WAIT_INPUT
+
+
+async def callback_toggle_pause(update: Update, context):
+    q = update.callback_query
+    await q.answer()
+
+    cabinet_id = q.data.split("_")[-1]
+
+    db = get_db_session()
+    try:
+        service = CabinetService(db)
+
+        # Получаем старое значение ДО переключения
+        cabinet = db.query(Cabinet).get(cabinet_id)
+
+        # Переключаем
+        service.toggle_pause(cabinet_id)
+
+        # Загружаем обновлённое состояние
+        db.refresh(cabinet)
+        new_keyboard = CabinetKeyboards.controls(
+            cabinet_id=cabinet.id,
+            active=cabinet.is_active,
+            comments_enabled=cabinet.only_for_comments,
+        )
+
+        # Обновляем клавиатуру
+        await q.edit_message_reply_markup(reply_markup=new_keyboard)
+
+    except Exception as e:
+        logger.error(f"toggle_pause error: {e}")
+        await q.message.reply_text("❌ Ошибка при переключении паузы.")
+    finally:
+        db.close()
+
+
+async def callback_toggle_comments(update: Update, context):
+    q = update.callback_query
+    await q.answer()
+
+    cabinet_id = q.data.split("_")[-1]
+
+    db = get_db_session()
+    try:
+        service = CabinetService(db)
+
+        # Получаем старое значение ДО переключения
+        cabinet = db.query(Cabinet).get(cabinet_id)
+
+        # Переключаем
+        service.toggle_comments(cabinet_id)
+
+        # Загружаем обновлённое состояние
+        db.refresh(cabinet)
+        new_keyboard = CabinetKeyboards.controls(
+            cabinet_id=cabinet.id,
+            active=cabinet.is_active,
+            comments_enabled=cabinet.only_for_comments,
+        )
+
+        # Обновляем клавиатуру
+        await q.edit_message_reply_markup(reply_markup=new_keyboard)
+
+    except Exception as e:
+        logger.error(f"toggle_pause error: {e}")
+        await q.message.reply_text("❌ Ошибка при переключении паузы.")
+    finally:
+        db.close()

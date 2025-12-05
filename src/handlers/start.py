@@ -157,8 +157,6 @@ async def handle_about(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "• Персонализированные ответы\n"
         "• Рекомендации товаров\n"
         "• Аналитика в Google Таблицах\n\n"
-        "🎁 *Первые 500 ответов бесплатно!*\n\n"
-        "Поддержка: @support_username"
     )
 
     await update.message.reply_text(

@@ -37,7 +37,7 @@ class MainKeyboards:
                     # MainKeyboards.BUY_RESPONSES, TODO: в будущем раскомментить как будет яснокак продаем
                     MainKeyboards.ADD_CABINET
                 ],
-                [MainKeyboards.MY_CABINETS, MainKeyboards.UPDATE_CABINET],  # ← НОВОЕ
+                [MainKeyboards.MY_CABINETS],
                 [MainKeyboards.ABOUT],
             ],
             resize_keyboard=True,
@@ -122,6 +122,31 @@ class CabinetKeyboards:
             )
             keyboards.append(keyboard)
         return keyboards
+
+    @staticmethod
+    def controls(cabinet_id: int, active: bool, comments_enabled: bool):
+        return InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton(
+                        "🔑 Обновить токен",
+                        callback_data=f"cab_update_token_{cabinet_id}",
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        "⏸ Пауза" if active else "▶️ Возобновить",
+                        callback_data=f"cab_toggle_pause_{cabinet_id}",
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        f"💬 Отвечать на отзывы только с комментариями: {'Да' if comments_enabled else 'Нет'}",
+                        callback_data=f"cab_toggle_comments_{cabinet_id}",
+                    )
+                ],
+            ]
+        )
 
 
 class DemoKeyboards:

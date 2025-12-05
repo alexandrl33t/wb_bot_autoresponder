@@ -148,6 +148,9 @@ class Cabinet(TimestampedMixin, Base):
         ForeignKey("subscriptions.id", ondelete="SET NULL"),
         nullable=True,
     )
+    only_for_comments: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True
+    )
 
     # Связи
     user: Mapped["User"] = relationship(back_populates="cabinets")

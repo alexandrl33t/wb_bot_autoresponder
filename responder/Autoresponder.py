@@ -6,8 +6,8 @@ import time
 from typing import Dict, List, Optional
 
 import gspread
-from gspread.utils import ValueInputOption
 from dotenv import load_dotenv
+from gspread.utils import ValueInputOption
 
 import all_requests
 from utils.database import (
@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 class Autoresponder:
     send_message: Optional[tuple] = None
 
-    def __init__(self, key_table, name, wb_token, bot=None):
+    def __init__(self, key_table, name, wb_token, bot=None, only_for_comments=False):
         self.key_table = key_table
         self.name = name
         self.wb_token = wb_token
@@ -34,6 +34,7 @@ class Autoresponder:
         self.sh = self.gc.open_by_key(key_table)
         self.characteristics = {}
         self.bot = bot
+        self.only_for_comments = only_for_comments
 
     # ------------------ API DATA FETCHERS ------------------
 
@@ -53,6 +54,11 @@ class Autoresponder:
 
         for fb in data.get("feedbacks", []):
             total_text = ""
+            has_comment = (
+                bool(fb.get("pros")) or bool(fb.get("cons")) or bool(fb.get("text"))
+            )
+            if self.only_for_comments and not has_comment:
+                continue
             if pros := fb.get("pros"):
                 total_text += f"Преимущества: {pros}\n"
             if cons := fb.get("cons"):
