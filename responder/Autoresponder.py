@@ -10,9 +10,11 @@ from dotenv import load_dotenv
 from gspread.utils import ValueInputOption
 
 import all_requests
+from database.models import Prompt
 from utils.database import (
     increment_used_response_by_spreadsheet,
     add_feedback_response_by_spreadsheet,
+    get_db_session,
 )
 
 load_dotenv()
@@ -134,11 +136,35 @@ class Autoresponder:
 
     def _compose_reply(self, obj) -> str:
         """Генерация ответа. Возвращён оригинальный PROMPT с бренд-тоном."""
+
+        # Получаем последний промпт из базы данных
+        db = get_db_session()
+        try:
+            # Получаем последний созданный промпт
+            last_prompt = db.query(Prompt).order_by(Prompt.created_at.desc()).first()
+            if last_prompt:
+                db_prompt = last_prompt.prompt
+                logger.info(
+                    f"[{self.name}] Загружен промпт из базы данных (ID: {last_prompt.id})"
+                )
+            else:
+                db_prompt = ""
+                logger.info(
+                    f"[{self.name}] В базе данных нет промптов, используется пустая строка"
+                )
+        except Exception as e:
+            logger.error(
+                f"[{self.name}] Ошибка при получении промпта из базы данных: {e}"
+            )
+            db_prompt = ""
+        finally:
+            db.close()
+
         if hasattr(obj, "mark") or "mark" in obj:
             prompt = f"""
             Ты — живой, человечный и немного ироничный представитель бренда, который продаёт товары на маркетплейсе. 
             Ты отвечаешь на отзывы покупателей.
-            
+
             ВХОД:
             - text={obj["text"]} — текст отзыва (НЕ цитируй и НЕ пересказывай его в ответе).  
             - mark={obj["mark"]} — оценка 1–5.  
@@ -147,33 +173,7 @@ class Autoresponder:
             - nm_id={obj["nm_id"]} — артикул основного товара.  
             - characteristics={json.dumps(self.characteristics, ensure_ascii=False)} — словарь других наших товаров вида:
             {{Артикул: {{Название характеристики: значение характеристики, ...}} }}   
-            
-            ЦЕЛЬ:
-            - Дать искренний, дружеский, НЕ шаблонный ответ от лица представителя бренда.  
-            - В тональности:  
-              • 4–5★ — радость, лёгкий юмор, благодарность.  
-              • 3★ — спокойный, нейтральный, с уважением к мнению.  
-              • 1–2★ — тактичное участие и деликатная альтернатива, без оправданий и «товар не оправдал ожиданий».  
-            
-            ЖЁСТКИЕ ЗАПРЕТЫ:
-            - Нельзя вставлять текст отзыва или метаданные (Оценка, Товар, Теги и пр.).  
-            - Никаких фраз, которые подрывают бренд.  
-            - Не упоминать возвраты, доставку, логику WB. Только про товар и эмоции.  
-            
-            СТИЛЬ:
-            - Общение только на «вы».  
-            - Приветствие с именем, если оно адекватное. Если имя пустое или странное — пишем без него («Здравствуйте!»).  
-            - Тёплый, человечный тон. Макс. 2 эмодзи при уместности.  
-            - 3–7 предложений, 350–800 знаков.  
-            
-            РЕКОМЕНДАЦИЯ:
-            - Обязательно предложи один другой товар из characteristics (не тот же nm_id):  
-              • логично дополняющий или заменяющий текущий;  
-              • упомяни название и «арт. XXXXXXX»;  
-              • подай как дружеский совет («А вот, к слову, есть ещё …, арт. …»).  
-            
-            ВЫХОД:
-            - Один законченный ответ бренда без служебных вставок.
+            {db_prompt}
             """
             resp = all_requests.ask_gpt(prompt, name=self.name)
         else:
