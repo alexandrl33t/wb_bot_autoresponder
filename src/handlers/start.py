@@ -171,3 +171,17 @@ async def handle_close(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "Клавиатура закрыта. Для открытия меню введите /menu", reply_markup=None
     )
+
+
+async def handle_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    db = get_db_session()
+    user_service = UserService(db)
+    tg_id = update.effective_user.id
+    user = user_service.get_user(tg_id)
+
+    await update.message.reply_text(
+        "Выберите действие",
+        reply_markup=MainKeyboards.get_main_menu_keyboard(
+            is_admin=user.is_admin if user else False
+        ),
+    )

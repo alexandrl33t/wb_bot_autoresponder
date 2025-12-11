@@ -108,7 +108,7 @@ class User(TimestampedMixin, Base):
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
 
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-
+    is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # Связи
     cabinets: Mapped[List["Cabinet"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
@@ -281,3 +281,9 @@ class ResponseLog(TimestampedMixin, Base):
         Index("ix_responses_sub", "sub_id"),
         Index("ix_responses_created_at", "created_at"),
     )
+
+
+class Prompt(TimestampedMixin, Base):
+    __tablename__ = "prompts"
+
+    prompt: Mapped[str] = mapped_column(Text, nullable=False)

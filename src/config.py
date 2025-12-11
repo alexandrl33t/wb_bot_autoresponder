@@ -49,6 +49,9 @@ class Settings(BaseSettings):
         description="Log format",
     )
     log_file: Optional[str] = Field(default=None, description="Log file path")
+    openai_api_key: str = Field(..., description="openai_api_key")
+    openai_org: str = Field(..., description="openai_org")
+    openai_project: str = Field(..., description="openai_project")
 
     class Config:
         env_file = ".env"

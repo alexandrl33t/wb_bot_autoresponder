@@ -3,7 +3,6 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config as AlembicConfig
-from telegram import Update
 from telegram.ext import (
     Application,
     CommandHandler,
@@ -26,10 +25,15 @@ from src.handlers.cabinet import (
     callback_update_token,
     callback_toggle_pause,
     callback_toggle_comments,
-    UPDATE_TOKEN_WAIT_INPUT,
 )
 from src.handlers.payment import (
     handle_payment_cancel,
+)
+from src.handlers.prompt import (
+    start_prompt_test,
+    handle_prompt_input,
+    callback_retry_prompt,
+    callback_apply_prompt,
 )
 
 # Import handlers
@@ -38,14 +42,17 @@ from src.handlers.start import (
     handle_about,
     handle_close,
     show_start_offer,
+    handle_menu,
 )
 from src.handlers.yookassa_handlers import (
     precheckout_callback,
     process_successful_payment,
 )
 from src.keyboards.main import MainKeyboards
+from src.states import TEST_PROMPT_WAIT_INPUT, UPDATE_TOKEN_WAIT_INPUT
 
 ASK_LEGAL_ENTITY, ASK_WB_TOKEN = range(2)
+
 logger = logging.getLogger(__name__)
 
 
@@ -67,10 +74,7 @@ def run_migrations():
     logger.info("Alembic migrations applied.")
 
 
-UPDATE_SELECT_CABINET, UPDATE_ACTION, UPDATE_NEW_TOKEN = range(2, 5)
-
-
-def build_application() -> Application:
+def build_application(callback_cancel_prompt=None) -> Application:
     """Создать и настроить приложение бота"""
     setup_logging(settings)
     run_migrations()
@@ -147,6 +151,36 @@ def build_application() -> Application:
         MessageHandler(filters.Regex(f"^{MainKeyboards.CLOSE}$"), handle_close)
     )
 
+    prompt_conv = ConversationHandler(
+        entry_points=[
+            MessageHandler(
+                filters.Regex(f"^{MainKeyboards.TEST_PROMPT}$"), start_prompt_test
+            )
+        ],
+        states={
+            TEST_PROMPT_WAIT_INPUT: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, handle_prompt_input)
+            ]
+        },
+        fallbacks=[
+            MessageHandler(
+                filters.Regex(f"^{MainKeyboards.CANCEL}$"), callback_cancel_prompt
+            )
+        ],
+    )
+
+    app.add_handler(prompt_conv)
+
+    app.add_handler(
+        CallbackQueryHandler(callback_apply_prompt, pattern="^apply_prompt$")
+    )
+    app.add_handler(
+        CallbackQueryHandler(callback_retry_prompt, pattern="^retry_prompt$")
+    )
+    app.add_handler(
+        CallbackQueryHandler(callback_cancel_prompt, pattern="^cancel_prompt$")
+    )
+
     # ===== Покупка пакетов ===== TODO:в будущем раскомментить как будет ясно как продаем
     # app.add_handler(
     #     MessageHandler(
@@ -189,20 +223,6 @@ def build_application() -> Application:
     app.add_error_handler(handle_error)
 
     return app
-
-
-async def handle_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """
-    /menu — показать главное меню + клавиатуру покупки отзывов.
-    Отправляем два сообщения:
-      1) Главное меню
-      2) Клавиатуру покупки пакетов
-    """
-    # 1) Главное меню
-    await update.message.reply_text(
-        text="Выберите действие",
-        reply_markup=MainKeyboards.get_main_menu_keyboard(),
-    )
 
 
 async def handle_error(update: object, context: ContextTypes.DEFAULT_TYPE):

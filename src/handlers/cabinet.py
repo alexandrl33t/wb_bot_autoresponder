@@ -10,6 +10,12 @@ from database.models import Cabinet
 from src.keyboards.main import MainKeyboards, CabinetKeyboards
 from src.services.cabinet_service import CabinetService
 from src.services.user_service import UserService
+from src.states import (
+    UPDATE_SELECT_CABINET,
+    UPDATE_ACTION,
+    UPDATE_NEW_TOKEN,
+    UPDATE_TOKEN_WAIT_INPUT,
+)
 from src.utils.base import safe_strip
 from src.utils.database import get_db_session
 
@@ -17,9 +23,6 @@ logger = logging.getLogger(__name__)
 
 # Состояния диалога
 ASK_LEGAL_ENTITY, ASK_WB_TOKEN = range(2)
-
-UPDATE_SELECT_CABINET, UPDATE_ACTION, UPDATE_NEW_TOKEN = range(2, 5)
-UPDATE_TOKEN_WAIT_INPUT = 1000
 
 
 async def handle_add_cabinet(update: Update, context: ContextTypes.DEFAULT_TYPE):

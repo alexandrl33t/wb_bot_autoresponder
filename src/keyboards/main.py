@@ -14,6 +14,8 @@ class MainKeyboards:
     ABOUT = "💡 О боте"
     CLOSE = "🚪 Закрыть"
 
+    TEST_PROMPT = "🧪 Протестировать промт"
+
     CANCEL = "❌ Отмена"
     BACK = "⬅️ Назад"
 
@@ -29,19 +31,16 @@ class MainKeyboards:
         )
 
     @staticmethod
-    def get_main_menu_keyboard() -> ReplyKeyboardMarkup:
-        """Главное меню после запуска"""
-        return ReplyKeyboardMarkup(
-            [
-                [
-                    # MainKeyboards.BUY_RESPONSES, TODO: в будущем раскомментить как будет яснокак продаем
-                    MainKeyboards.ADD_CABINET
-                ],
-                [MainKeyboards.MY_CABINETS],
-                [MainKeyboards.ABOUT],
-            ],
-            resize_keyboard=True,
-        )
+    def get_main_menu_keyboard(is_admin: bool = False) -> ReplyKeyboardMarkup:
+        rows = [
+            [MainKeyboards.ADD_CABINET],
+            [MainKeyboards.MY_CABINETS],
+            [MainKeyboards.ABOUT],
+        ]
+        if is_admin:
+            rows.append([MainKeyboards.TEST_PROMPT])
+
+        return ReplyKeyboardMarkup(rows, resize_keyboard=True)
 
     @staticmethod
     def get_cancel_keyboard() -> ReplyKeyboardMarkup:
