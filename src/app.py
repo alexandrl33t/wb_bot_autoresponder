@@ -34,6 +34,7 @@ from src.handlers.prompt import (
     handle_prompt_input,
     callback_retry_prompt,
     callback_apply_prompt,
+    callback_cancel_prompt,
 )
 
 # Import handlers
@@ -74,7 +75,7 @@ def run_migrations():
     logger.info("Alembic migrations applied.")
 
 
-def build_application(callback_cancel_prompt=None) -> Application:
+def build_application() -> Application:
     """Создать и настроить приложение бота"""
     setup_logging(settings)
     run_migrations()
