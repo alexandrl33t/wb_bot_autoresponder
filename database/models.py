@@ -149,7 +149,7 @@ class Cabinet(TimestampedMixin, Base):
         nullable=True,
     )
     only_for_comments: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False
+        Boolean, nullable=False, default=True
     )
 
     # Связи

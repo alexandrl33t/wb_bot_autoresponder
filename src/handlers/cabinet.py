@@ -498,6 +498,12 @@ async def callback_toggle_comments(update: Update, context):
         )
 
         # Обновляем клавиатуру
+        text = (
+            "Теперь отвечаем только на отзывы с комментариями»"
+            if cabinet.only_for_comments
+            else "Теперь отвечаем на все отзывы"
+        )
+        await q.message.reply_text(text)
         await q.edit_message_reply_markup(reply_markup=new_keyboard)
 
     except Exception as e:

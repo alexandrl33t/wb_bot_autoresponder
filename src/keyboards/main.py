@@ -1,7 +1,8 @@
 # --- ДОБАВЬТЕ/ИЗМЕНИТЕ в файле src/keyboards/main.py ---
 
-from telegram import ReplyKeyboardMarkup, InlineKeyboardMarkup, InlineKeyboardButton
 from typing import List
+
+from telegram import ReplyKeyboardMarkup, InlineKeyboardMarkup, InlineKeyboardButton
 
 
 class MainKeyboards:
@@ -138,12 +139,13 @@ class CabinetKeyboards:
                         callback_data=f"cab_toggle_pause_{cabinet_id}",
                     )
                 ],
-                [
-                    InlineKeyboardButton(
-                        f"💬 Отвечать на отзывы только с комментариями: {'Да' if comments_enabled else 'Нет'}",
-                        callback_data=f"cab_toggle_comments_{cabinet_id}",
-                    )
-                ],
+                # временно закомментили потом понадобится
+                # [
+                #     InlineKeyboardButton(
+                #         f"💬 Обработка только с текстом: {'Да' if comments_enabled else 'Нет'}",
+                #         callback_data=f"cab_toggle_comments_{cabinet_id}",
+                #     )
+                # ],
             ]
         )
 
